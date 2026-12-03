@@ -647,6 +647,21 @@ pub async fn run(
         domains.push(d);
     }
 
+    // 强制直连填的是 IP 时只能测同一 IP 版本的候选；另一版本直接不测，免得被记成「不通」
+    if let Ok(b) = cfg.bind.parse::<IpAddr>() {
+        let before = pool.cands.len();
+        pool.cands.retain(|ip, _| ip.is_ipv4() == b.is_ipv4());
+        for d in domains.iter_mut() {
+            d.ips.retain(|ip| ip.is_ipv4() == b.is_ipv4());
+        }
+        if pool.cands.len() != before {
+            rep.info(format!(
+                "强制直连绑定的是 IPv{} 地址，跳过 {} 个另一 IP 版本的候选",
+                if b.is_ipv4() { 4 } else { 6 },
+                before - pool.cands.len()
+            ));
+        }
+    }
     stats.candidates = pool.cands.len();
     rep.info(format!(
         "候选共 {} 个：官方段抽样 {}（跳过已知不可用 {}），上次优胜者 {}，第三方/反代新候选 {}，优选域名 {} 个",
