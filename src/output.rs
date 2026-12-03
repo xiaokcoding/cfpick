@@ -1,0 +1,175 @@
+//! 输出：按总条数 / 每地区条数挑选，生成 edgetunnel 优选列表格式 `地址:端口#标注`。
+use crate::config::Config;
+use crate::model::{Kind, Row};
+use std::collections::HashMap;
+
+/// 标注：域名按来源，IP 按机房地区，反代 IP 加后缀。
+pub fn make_label(row: &Row, cfg: &Config) -> String {
+    if row.kind == Kind::Domain {
+        return row.label.clone();
+    }
+    let region = if cfg.label_style == "colo" || row.cc.is_empty() {
+        &row.colo
+    } else {
+        &row.cc
+    };
+    if row.proxy {
+        format!("{}-{}", region, cfg.proxy_suffix)
+    } else {
+        region.clone()
+    }
+}
+
+/// 从按评分排好序的行里挑出最终列表。只收每轮复测都达标的行。
+pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
+    let (total, per_region, domain_count) = (cfg.total, cfg.per_region, cfg.domain_count);
+    let mut proxies = 0usize;
+    let ok: Vec<&Row> = rows.iter().filter(|r| r.stable).collect();
+    let domains: Vec<&Row> = ok
+        .iter()
+        .copied()
+        .filter(|r| r.kind == Kind::Domain)
+        .take(domain_count.min(total))
+        .collect();
+    let mut per: HashMap<&str, usize> = HashMap::new();
+    let mut out: Vec<Row> = vec![];
+    let ip_quota = total.saturating_sub(domains.len());
+    for r in ok.iter().filter(|r| r.kind != Kind::Domain) {
+        if out.len() >= ip_quota {
+            break;
+        }
+        if r.proxy && proxies >= cfg.proxy_count {
+            continue;
+        }
+        let n = per.entry(r.cc.as_str()).or_default();
+        if per_region > 0 && *n >= per_region {
+            continue;
+        }
+        proxies += r.proxy as usize;
+        *n += 1;
+        out.push((*r).clone());
+    }
+    out.extend(domains.into_iter().cloned());
+    out
+}
+
+pub fn format_line(r: &Row) -> String {
+    let addr = if r.kind != Kind::Domain && r.ip.is_ipv6() {
+        format!("[{}]", r.address)
+    } else {
+        r.address.clone()
+    };
+    format!("{}:{}#{}", addr, r.port, r.label)
+}
+
+pub fn format_list(rows: &[Row]) -> String {
+    rows.iter().map(format_line).collect::<Vec<_>>().join("\n")
+}
+
+pub fn format_csv(rows: &[Row]) -> String {
+    let mut out =
+        String::from("地址,端口,标注,类型,机房,地区,延迟ms,丢包,速度MB/s,连续达标,来源\n");
+    for r in rows {
+        out.push_str(&format!(
+            "{},{},{},{},{},{},{:.0},{:.0}%,{},{},{}\n",
+            r.address,
+            r.port,
+            r.label,
+            r.kind.zh(),
+            r.colo,
+            r.cc,
+            r.latency_ms,
+            r.loss * 100.0,
+            r.speed_mbps.map(|v| format!("{v:.1}")).unwrap_or_default(),
+            r.streak,
+            r.sources.join("/").replace(',', " ")
+        ));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(addr: &str, cc: &str, kind: Kind, stable: bool) -> Row {
+        Row {
+            address: addr.into(),
+            ip: addr.parse().unwrap_or("1.1.1.1".parse().unwrap()),
+            port: 443,
+            kind,
+            proxy: false,
+            colo: String::new(),
+            cc: cc.into(),
+            latency_ms: 1.0,
+            loss: 0.0,
+            speed_mbps: None,
+            speed_err: None,
+            speed_at: 0,
+            sources: vec![],
+            label: cc.into(),
+            score: 0.0,
+            streak: 0,
+            stable,
+            unstable_seg: false,
+            resolved: 0,
+            resolved_ok: 0,
+            note: String::new(),
+        }
+    }
+
+    #[test]
+    fn select_limits() {
+        let mut rows = vec![
+            row("104.16.0.1", "HK", Kind::Official, true),
+            row("104.16.0.2", "HK", Kind::Official, true),
+            row("104.16.0.3", "HK", Kind::Official, true),
+            row("104.16.0.4", "JP", Kind::Official, false),
+            row("104.16.0.5", "JP", Kind::Official, true),
+            row("mfa.gov.ua", "", Kind::Domain, true),
+            row("104.16.0.6", "US", Kind::Official, true),
+        ];
+        rows[5].label = "乌克兰官方".into();
+        let s = select(
+            &rows,
+            &Config {
+                total: 4,
+                per_region: 2,
+                domain_count: 1,
+                ..Default::default()
+            },
+        );
+        let lines = format_list(&s);
+        assert_eq!(
+            lines,
+            "104.16.0.1:443#HK\n104.16.0.2:443#HK\n104.16.0.5:443#JP\nmfa.gov.ua:443#乌克兰官方"
+        );
+        assert_eq!(
+            select(
+                &rows,
+                &Config {
+                    total: 10,
+                    per_region: 0,
+                    domain_count: 0,
+                    ..Default::default()
+                }
+            )
+            .len(),
+            5
+        );
+    }
+
+    #[test]
+    fn labels_and_v6() {
+        let cfg = Config::default();
+        let mut r = row("2606:4700::1", "HK", Kind::Third, true);
+        r.colo = "HKG".into();
+        r.proxy = true;
+        r.label = make_label(&r, &cfg);
+        assert_eq!(format_line(&r), "[2606:4700::1]:443#HK-反代");
+        let mut c2 = cfg.clone();
+        c2.label_style = "colo".into();
+        r.proxy = false;
+        assert_eq!(make_label(&r, &c2), "HKG");
+    }
+}

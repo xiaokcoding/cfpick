@@ -1,0 +1,10 @@
+//! cfpick 核心引擎：来源抓取、探测、评分、缓存。命令行和网页界面都调用这里。
+pub mod config;
+pub mod engine;
+pub mod model;
+pub mod netinfo;
+pub mod output;
+pub mod probe;
+pub mod sources;
+pub mod store;
+pub mod web;

@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cfpick · Cloudflare 优选</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e3e6eb;--text:#1c2330;--mute:#6b7585;--pri:#f6821f;--pri2:#d96a0c;--ok:#1a8a4a;--bad:#c0392b;--warnbg:#fff6e5;--warnline:#f1cf8a;--chip:#eef1f5}
+@media(prefers-color-scheme:dark){:root{--bg:#12151a;--card:#1b2027;--line:#2c333d;--text:#e6e9ee;--mute:#93a0b2;--ok:#4cc27e;--bad:#ef6b5b;--warnbg:#3a2f14;--warnline:#6b5520;--chip:#272e38}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:16px}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:20px;margin:0}
+.sub{color:var(--mute);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:200px}
+input,select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 9px;min-width:0}
+input[type=checkbox]{width:16px;height:16px;padding:0}
+textarea{width:100%;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:7px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:var(--pri)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600;padding:9px 22px;font-size:15px}
+button.pri:hover{background:var(--pri2)}
+button.sm{padding:3px 9px;font-size:13px}
+button.danger{color:var(--bad)}
+.warn{background:var(--warnbg);border:1px solid var(--warnline);border-radius:8px;padding:8px 12px;margin-bottom:8px}
+.err{background:var(--warnbg);border:1px solid var(--bad);color:var(--bad);border-radius:8px;padding:8px 12px;margin-bottom:8px}
+.tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--mute)}
+.tabs button.on{color:var(--text);border-bottom-color:var(--pri);font-weight:600}
+.stage{display:grid;grid-template-columns:150px 1fr 190px;gap:10px;align-items:center;margin:5px 0;font-size:13px}
+.bar{height:8px;background:var(--chip);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pri);width:0;transition:width .2s}
+.bar.done i{background:var(--ok)}
+.num{color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+#log{max-height:150px;overflow:auto;font-size:12.5px;color:var(--mute);margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+#log .w{color:var(--pri2)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.wrapc{white-space:normal;word-break:break-all;max-width:340px}
+th{color:var(--mute);font-weight:500;user-select:none}
+th.s{cursor:pointer}
+th.s:hover{color:var(--text)}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.chip{display:inline-block;background:var(--chip);border-radius:10px;padding:1px 8px;font-size:12px}
+.chip.px{background:#fde3cf;color:#8a4500}
+.chip.ok{color:var(--ok)}.chip.bad{color:var(--bad)}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.mute{color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px 18px}
+.f label{display:block;font-weight:500;margin-bottom:3px}
+.f input,.f select{width:100%}
+.f small{color:var(--mute);display:block;margin-top:2px}
+.f.chk label{display:flex;gap:8px;align-items:center}
+h3{margin:0 0 10px;font-size:15px}
+.stat{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:13px;margin-bottom:8px}
+.stat b{color:var(--text)}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);width:min(560px,92vw);padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.hide{display:none!important}
+tr.off td{opacity:.5}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#222;color:#fff;padding:8px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:.95}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>cfpick</h1>
+  <span class="sub">Cloudflare 优选 IP / 域名 · 本机实测 · 生成 edgetunnel 优选列表</span>
+  <span class="sub" id="netinfo" style="margin-left:auto"></span>
+</header>
+
+<div id="alerts"></div>
+
+<div class="card">
+  <div class="row">
+    <label for="domain"><b>你的 edgetunnel 域名</b></label>
+    <input id="domain" class="grow" placeholder="例如 edge.example.com（用它验证「真正能当节点用」）" spellcheck="false">
+    <select id="mode" title="测试方式">
+      <option value="auto">自动（有历史就复测）</option>
+      <option value="quick">日常复测</option>
+      <option value="full">全量扫描</option>
+    </select>
+    <button class="pri" id="go">开始测试</button>
+    <button id="stop" class="hide danger">取消</button>
+  </div>
+  <div id="progress" class="hide" style="margin-top:12px">
+    <div id="stages"></div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<div class="tabs" id="tabs">
+  <button data-t="result" class="on">结果</button>
+  <button data-t="sources">来源</button>
+  <button data-t="settings">参数</button>
+  <button data-t="history">历史</button>
+</div>
+
+<section id="t-result">
+  <div class="card" id="noresult">还没有结果。填上域名，点「开始测试」。第一次是全量扫描，大约一两分钟；之后每次复测只要十几秒。</div>
+  <div id="hasresult" class="hide">
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <h3 style="margin:0">优选列表 <span class="mute" id="listn"></span></h3>
+        <span class="mute" id="resmeta"></span>
+        <span style="margin-left:auto" class="row">
+          <button id="copy" class="pri" style="padding:6px 16px;font-size:14px">一键复制</button>
+          <a id="dltxt"><button>导出 TXT</button></a>
+          <a id="dlcsv"><button>导出 CSV</button></a>
+        </span>
+      </div>
+      <textarea id="list" rows="10" readonly spellcheck="false"></textarea>
+      <div class="mute" style="margin-top:6px">复制后粘贴到 edgetunnel 后台的优选列表即可。条数、每地区保留几条在「参数」里改，改完立即生效，不用重测。</div>
+    </div>
+    <div class="card">
+      <div class="stat" id="stats"></div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="q" placeholder="筛选：地址 / 地区 / 来源" style="width:220px">
+        <select id="fkind"><option value="">全部类型</option><option value="ip">官方段内 IP</option><option value="proxy">反代 IP</option><option value="domain">优选域名</option></select>
+        <select id="fcc"><option value="">全部地区</option></select>
+        <label class="row" style="gap:5px"><input type="checkbox" id="fstable" checked>只看达标</label>
+        <span class="mute" id="rown"></span>
+      </div>
+      <div class="scroll"><table id="tbl">
+        <thead><tr>
+          <th></th>
+          <th class="s" data-k="address">地址</th><th class="s" data-k="label">标注</th><th class="s" data-k="kind">类型</th>
+          <th class="s" data-k="colo">机房</th>
+          <th class="s r" data-k="latency_ms">延迟</th><th class="s r" data-k="loss">丢包</th>
+          <th class="s r" data-k="speed_mbps">速度</th><th class="s r" data-k="score">评分</th>
+          <th class="s r" data-k="streak" title="连续多少次测试都达标">连续达标</th>
+          <th>来源</th><th>备注</th>
+        </tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+</section>
+
+<section id="t-sources" class="hide">
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <h3 style="margin:0">来源清单</h3><span class="mute" id="srcn"></span>
+      <span style="margin-left:auto" class="row">
+        <button id="srcadd">添加来源</button>
+        <button id="srcreset">恢复内置清单</button>
+      </span>
+    </div>
+    <div class="mute" style="margin-bottom:8px">单个来源抓取失败不影响整体，会用它上次成功的结果。反代 IP 来源只有打开「参数 → 反代 IP」才会用。</div>
+    <div class="scroll"><table id="srctbl"><thead><tr><th>启用</th><th>名称</th><th>类别</th><th>网址 / 内容</th><th>上次抓取</th><th class="r">数量</th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card">
+    <h3>手动导入</h3>
+    <div class="mute" style="margin-bottom:6px">每行一个 IP、CIDR 或域名，会和其他来源一起参加测试。</div>
+    <textarea id="manual" rows="5" spellcheck="false" placeholder="104.16.1.2&#10;172.64.0.0/24&#10;example.com"></textarea>
+    <div style="margin-top:8px"><button id="manualsave">保存</button></div>
+  </div>
+</section>
+
+<section id="t-settings" class="hide">
+  <div class="card">
+    <h3>输出</h3>
+    <div class="grid" id="g-out"></div>
+  </div>
+  <div class="card">
+    <h3>测试</h3>
+    <div class="grid" id="g-test"></div>
+  </div>
+  <div class="card">
+    <h3>重复运行</h3>
+    <div class="grid" id="g-repeat"></div>
+  </div>
+  <div class="row">
+    <button class="pri" id="cfgsave" style="padding:7px 18px;font-size:14px">保存参数</button>
+    <button id="cfgreset">恢复默认</button>
+    <span class="mute" id="datadir"></span>
+  </div>
+</section>
+
+<section id="t-history" class="hide">
+  <div class="card">
+    <h3>各网络的历史</h3>
+    <div class="mute" style="margin-bottom:8px">每个网络（家宽 / 流量 / 公司）各存各的，换网络会自动识别。</div>
+    <div class="scroll"><table id="histtbl"><thead><tr><th>网络</th><th>上次测试</th><th>方式</th><th class="r">达标</th><th class="r">已知段</th><th>上次全量</th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dlgtitle">来源</h3>
+  <div class="grid" style="grid-template-columns:1fr 1fr">
+    <div class="f"><label>名称</label><input id="s-name"></div>
+    <div class="f"><label>类别</label><select id="s-cat"><option value="third">第三方优选</option><option value="proxy">反代IP</option><option value="domain">优选域名</option><option value="official">官方段</option></select></div>
+    <div class="f" style="grid-column:1/3"><label>网址</label><input id="s-url" placeholder="https://…（返回内容里的 IP / CIDR 会被自动提取）"></div>
+    <div class="f" style="grid-column:1/3"><label>或直接填内容（每行一个 IP / CIDR / 域名）</label><textarea id="s-items" rows="4"></textarea></div>
+    <div class="f"><label>标注（域名来源用）</label><input id="s-label" placeholder="如 乌克兰官方"></div>
+    <div class="f"><label>缓存有效期（小时）</label><input id="s-ttl" type="number" min="0" step="0.5"></div>
+    <div class="f chk"><label><input type="checkbox" id="s-v6">这是 IPv6 来源</label></div>
+  </div>
+  <div class="row" style="margin-top:14px;justify-content:flex-end">
+    <button id="dlgcancel">取消</button><button class="pri" id="dlgok" style="padding:7px 18px;font-size:14px">保存</button>
+  </div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S=null, sortK='', sortDir=1, srcStatus={}, viewNet=null, editIdx=-1;
+const CAT={official:'官方段',third:'第三方优选',proxy:'反代IP',domain:'优选域名'};
+const KIND={official:'官方段',third:'第三方',proxy:'反代',domain:'域名',manual:'手动'};
+const STATE={ok:'成功',cached:'用缓存',stale:'失败，用旧结果',failed:'失败',skipped:'未启用',builtin:'内置'};
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)}
+async function api(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({error:'服务没有响应'}));
+  if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+function ago(ts){
+  if(!ts) return '—';
+  const s=Math.max(0,(S?.now||Date.now()/1000)-ts);
+  if(s<90) return '刚刚'; if(s<3600) return Math.round(s/60)+' 分钟前';
+  if(s<86400) return Math.round(s/3600)+' 小时前'; return Math.round(s/86400)+' 天前';
+}
+
+/* ───── 参数表单 ───── */
+const FIELDS={
+ 'g-out':[
+  ['total','输出总条数','number'],
+  ['per_region','每个地区保留几条','number','0 表示不限'],
+  ['domain_count','保留几个优选域名','number','0 表示不要域名'],
+  ['proxy_count','最多保留几个反代 IP','number','0 表示不要反代'],
+  ['label_style','IP 标注样式','select',null,{cc:'国家/地区代码（HK）',colo:'机房代码（HKG）'}],
+  ['proxy_suffix','反代 IP 标注后缀','text','如 HK-反代'],
+ ],
+ 'g-test':[
+  ['ports','端口','list','逗号分隔。第一个是主端口，其余只对决赛地址再验证'],
+  ['regions','指定地区','list','如 HK,JP,SJC；留空不限'],
+  ['max_latency_ms','延迟上限（毫秒）','number'],
+  ['max_loss','丢包上限（0~1）','number',null,null,0.05],
+  ['min_speed_mbps','速度下限（MB/s）','number','0 表示不限',null,0.5],
+  ['speed_count','测速数量（前 N 名）','number'],
+  ['speed_secs','单个地址测速时长（秒）','number',null,null,0.5],
+  ['concurrency','并发数','number'],
+  ['confirm_rounds','决赛复测轮数','number','每一轮都达标才进最终列表'],
+  ['speed_url','测速地址','text'],
+  ['fetch_proxy','抓取来源用的代理','text','如 http://127.0.0.1:7890；留空直连。只影响抓来源，不影响测试'],
+  ['ipv6','IPv6','bool','打开后才测 IPv6 候选'],
+  ['proxy','反代 IP','bool','通过验证才进结果，标注里会注明'],
+ ],
+ 'g-repeat':[
+  ['quick_top','复测上次优胜者的数量','number'],
+  ['rescan_parts','后台补扫','number','每次复测顺带重扫全量的 1/N'],
+  ['dead_recheck_days','不可用段隔几天复查','number'],
+ ]};
+function buildForm(){
+  for(const [gid,fs] of Object.entries(FIELDS)){
+    $('#'+gid).innerHTML=fs.map(([k,label,type,hint,opts,step])=>{
+      const id='c-'+k, small=hint?`<small>${esc(hint)}</small>`:'';
+      if(type==='bool') return `<div class="f chk"><label><input type="checkbox" id="${id}">${esc(label)}</label>${small}</div>`;
+      if(type==='select') return `<div class="f"><label for="${id}">${esc(label)}</label><select id="${id}">${Object.entries(opts).map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')}</select>${small}</div>`;
+      return `<div class="f"><label for="${id}">${esc(label)}</label><input id="${id}" ${type==='number'?`type="number" min="0" step="${step||1}"`:'spellcheck="false"'}>${small}</div>`;
+    }).join('');
+  }
+}
+function fillForm(c){
+  for(const fs of Object.values(FIELDS)) for(const [k,,type] of fs){
+    const el=$('#c-'+k);
+    if(type==='bool') el.checked=!!c[k]; else if(type==='list') el.value=(c[k]||[]).join(','); else el.value=c[k];
+  }
+  $('#domain').value=c.domain||''; $('#manual').value=(c.manual||[]).join('\n');
+}
+function readForm(){
+  const c={...S.config};
+  for(const fs of Object.values(FIELDS)) for(const [k,,type] of fs){
+    const el=$('#c-'+k);
+    if(type==='bool') c[k]=el.checked;
+    else if(type==='number'){const v=Number(el.value); if(el.value===''||isNaN(v)||v<0) throw new Error('「'+el.closest('.f').querySelector('label').textContent+'」要填数字'); c[k]=v;}
+    else if(type==='list'){const a=el.value.split(/[,，\s]+/).filter(Boolean); c[k]=k==='ports'?a.map(Number):a.map(x=>x.toUpperCase()); if(k==='ports'&&c[k].some(p=>!(p>0&&p<65536))) throw new Error('端口格式不对');}
+    else c[k]=el.value.trim();
+  }
+  c.domain=$('#domain').value.trim();
+  c.manual=$('#manual').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  return c;
+}
+async function saveConfig(quiet){
+  const c=readForm(); await api('/api/config',c); await load(); if(!quiet) toast('已保存');
+}
+
+/* ───── 渲染 ───── */
+async function load(){
+  S=await api('/api/state'+(viewNet?'?network='+encodeURIComponent(viewNet):''));
+  fillForm(S.config);
+  $('#datadir').textContent='数据目录：'+S.data_dir;
+  if(S.result){ for(const s of S.result.sources) if(!srcStatus[s.name]) srcStatus[s.name]=s; }
+  renderResult(); renderSources(); renderHistory(); setRunning(S.running);
+}
+function renderAlerts(extra){
+  const w=[...(S.result?.warnings||[])];
+  $('#alerts').innerHTML=(extra?`<div class="err">${esc(extra)}</div>`:'')+w.map(x=>`<div class="warn">⚠ ${esc(x)}</div>`).join('');
+}
+function renderResult(){
+  const r=S.result;
+  $('#noresult').classList.toggle('hide',!!r); $('#hasresult').classList.toggle('hide',!r);
+  renderAlerts();
+  if(!r){$('#netinfo').textContent='';return}
+  const n=r.network;
+  $('#netinfo').textContent=`当前结果的网络：${n.name}${n.ip?' · 出口 '+n.ip:''}${n.location?' · '+n.location:''}`;
+  $('#list').value=S.list; $('#listn').textContent=S.list?`（${S.list.split('\n').length} 条）`:'（0 条）';
+  $('#resmeta').textContent=`${ago(r.started)} · ${r.mode==='full'?'全量扫描':'日常复测'} · 用时 ${Math.round(r.secs)} 秒 · 验证域名 ${r.verify_host}`;
+  const q=viewNet?'&network='+encodeURIComponent(viewNet):'';
+  $('#dltxt').href='/api/export?format=txt'+q; $('#dlcsv').href='/api/export?format=csv&all=1'+q;
+  const st=r.stats;
+  $('#stats').innerHTML=`<span>候选 <b>${st.candidates}</b></span><span>TCP 通 <b>${st.tcp_ok}</b></span><span>真正可用 <b>${st.verified}</b></span><span>进决赛 <b>${st.finalists}</b></span><span>已测速 <b>${st.speed_tested}</b></span><span>官方段 <b>${st.segs_scanned}</b>/${st.segs_total}（跳过已知不可用 ${st.segs_skipped_dead}）</span>`;
+  const ccs=[...new Set(r.rows.map(x=>x.cc).filter(Boolean))].sort(), cur=$('#fcc').value;
+  $('#fcc').innerHTML='<option value="">全部地区</option>'+ccs.map(c=>`<option>${esc(c)}</option>`).join(''); $('#fcc').value=ccs.includes(cur)?cur:'';
+  renderRows();
+}
+function renderRows(){
+  const r=S.result; if(!r) return;
+  const q=$('#q').value.trim().toLowerCase(), fk=$('#fkind').value, fc=$('#fcc').value, fs=$('#fstable').checked;
+  const picked=new Set(S.picked);
+  let rows=r.rows.filter(x=>{
+    if(fs&&!x.stable) return false;
+    if(fc&&x.cc!==fc) return false;
+    if(fk==='domain'&&x.kind!=='domain') return false;
+    if(fk==='proxy'&&!x.proxy) return false;
+    if(fk==='ip'&&(x.kind==='domain'||x.proxy)) return false;
+    if(q&&!(x.address+' '+x.label+' '+x.cc+' '+x.colo+' '+x.sources.join(' ')).toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if(sortK) rows=[...rows].sort((a,b)=>{
+    let x=a[sortK],y=b[sortK];
+    if(x==null&&y==null) return 0; if(x==null) return 1; if(y==null) return -1;
+    return (typeof x==='string'?x.localeCompare(y):x-y)*sortDir;
+  });
+  $('#rown').textContent=`${rows.length} 行`;
+  $('#tbl tbody').innerHTML=rows.map(x=>{
+    const key=x.address+'|'+x.port;
+    const sp=x.speed_mbps!=null?x.speed_mbps.toFixed(1)+' MB/s':(x.speed_err?`<span class="mute" title="${esc(x.speed_err)}">失败</span>`:'<span class="mute">未测</span>');
+    const dom=x.kind==='domain'?`<span class="mute"> 解析 ${x.resolved_ok}/${x.resolved} 可用</span>`:'';
+    return `<tr class="${x.stable?'':'off'}">
+      <td>${picked.has(key)?'<span class="chip ok" title="在优选列表里">✓ 入选</span>':''}</td>
+      <td class="mono">${esc(x.address)}:${x.port}${dom}</td>
+      <td>${esc(x.label)}</td>
+      <td><span class="chip ${x.proxy?'px':''}">${esc(x.proxy?'反代':KIND[x.kind]||x.kind)}</span></td>
+      <td>${esc(x.colo)} <span class="mute">${esc(x.cc)}</span></td>
+      <td class="r">${x.latency_ms.toFixed(0)} ms</td>
+      <td class="r">${(x.loss*100).toFixed(0)}%</td>
+      <td class="r">${sp}</td>
+      <td class="r">${x.score.toFixed(0)}</td>
+      <td class="r">${x.streak} 次</td>
+      <td class="wrapc mute">${esc(x.sources.join('、'))}</td>
+      <td class="mute">${esc(x.note||(x.unstable_seg?'所在段不稳定':''))}</td></tr>`;
+  }).join('')||'<tr><td colspan="12" class="mute">没有符合条件的行</td></tr>';
+}
+function renderSources(){
+  const list=S.sources;
+  $('#srcn').textContent=`共 ${list.length} 个，启用 ${list.filter(s=>s.enabled).length} 个`;
+  $('#srctbl tbody').innerHTML=list.map((s,i)=>{
+    const st=srcStatus[s.name];
+    const cls=!st?'':(st.state==='failed'||st.state==='stale')?'bad':(st.state==='skipped'?'':'ok');
+    const stat=st?`<span class="chip ${cls}" title="${esc(st.error||'')}">${esc(STATE[st.state]||st.state)}</span> <span class="mute">${st.fetched_at?ago(st.fetched_at):''}</span>`:'<span class="mute">—</span>';
+    const what=s.url?esc(s.url):`<span class="mute">内置 ${(s.items||[]).length} 项：</span>${esc((s.items||[]).slice(0,3).join('、'))}${(s.items||[]).length>3?'…':''}`;
+    return `<tr class="${s.enabled?'':'off'}"><td><input type="checkbox" data-en="${i}" ${s.enabled?'checked':''}></td>
+      <td>${esc(s.name)}${s.ipv6?' <span class="chip">IPv6</span>':''}</td><td><span class="chip ${s.category==='proxy'?'px':''}">${CAT[s.category]}</span></td>
+      <td class="wrapc mono" style="font-size:12px">${what}</td><td>${stat}</td><td class="r">${st?st.count:''}</td>
+      <td><button class="sm" data-ed="${i}">编辑</button> <button class="sm danger" data-del="${i}">删除</button></td></tr>`;
+  }).join('');
+}
+function renderHistory(){
+  $('#histtbl tbody').innerHTML=S.networks.map(n=>`<tr><td>${esc(n.name)} <span class="mute">${esc(n.id)}</span></td><td>${ago(n.last_run)}</td>
+    <td>${n.mode==='full'?'全量扫描':n.mode==='quick'?'日常复测':'—'}</td><td class="r">${n.stable}</td><td class="r">${n.segs}</td><td>${ago(n.last_full)}</td>
+    <td><button class="sm" data-net="${esc(n.id)}">查看结果</button></td></tr>`).join('')||'<tr><td colspan="7" class="mute">还没有历史</td></tr>';
+}
+
+/* ───── 运行与进度 ───── */
+const stages={};
+function resetProgress(){for(const k in stages) delete stages[k]; $('#stages').innerHTML=''; $('#log').innerHTML=''}
+function onEvent(e){
+  if(e.type==='started'){ $('#progress').classList.remove('hide'); }
+  else if(e.type==='stage'){
+    if(!e.total) return;
+    let el=stages[e.id+e.name];
+    if(!el){ el=document.createElement('div'); el.className='stage'; el.innerHTML='<span></span><div class="bar"><i></i></div><span class="num"></span>'; $('#stages').appendChild(el); stages[e.id+e.name]=el; }
+    el.children[0].textContent=e.name;
+    el.children[1].classList.toggle('done',e.finished);
+    el.children[1].firstChild.style.width=(e.total?e.done/e.total*100:100)+'%';
+    el.children[2].textContent=`${e.done}/${e.total}，通过 ${e.passed}`;
+  }
+  else if(e.type==='log'){ const d=document.createElement('div'); if(e.level==='warn') d.className='w'; d.textContent=(e.level==='warn'?'⚠ ':'')+e.msg; const L=$('#log'); L.appendChild(d); L.scrollTop=L.scrollHeight; }
+  else if(e.type==='source'){ srcStatus[e.name]=e; if(!$('#t-sources').classList.contains('hide')) renderSources(); }
+  else if(e.type==='network'){ $('#netinfo').textContent=`当前网络：${e.name}${e.ip?' · 出口 '+e.ip:''}`; }
+  else if(e.type==='finished'){
+    setRunning(false); viewNet=null;
+    load().then(()=>{ if(!e.ok) renderAlerts(e.error==='已取消'?'已取消，下面是之前的结果。':'测试失败：'+e.error); else toast('测试完成'); });
+  }
+}
+function setRunning(on){
+  $('#go').disabled=on; $('#go').textContent=on?'测试中…':'开始测试'; $('#stop').classList.toggle('hide',!on);
+  if(on) $('#progress').classList.remove('hide');
+}
+function connect(){
+  const es=new EventSource('/api/events');
+  es.onmessage=m=>{try{onEvent(JSON.parse(m.data))}catch(_){}};
+}
+$('#go').onclick=async()=>{
+  try{
+    await saveConfig(true);
+    resetProgress(); srcStatus={};
+    await api('/api/run',{mode:$('#mode').value});
+    setRunning(true);
+  }catch(e){renderAlerts(e.message)}
+};
+$('#stop').onclick=()=>api('/api/cancel',{}).catch(()=>{});
+
+/* ───── 交互 ───── */
+$('#tabs').onclick=e=>{const t=e.target.dataset.t; if(!t) return;
+  $$('#tabs button').forEach(b=>b.classList.toggle('on',b===e.target));
+  for(const k of ['result','sources','settings','history']) $('#t-'+k).classList.toggle('hide',k!==t);
+  if(t==='sources') renderSources();
+};
+$('#copy').onclick=async()=>{
+  const t=$('#list').value; if(!t) return toast('列表是空的');
+  try{await navigator.clipboard.writeText(t)}catch(_){ $('#list').select(); document.execCommand('copy'); }
+  toast('已复制 '+t.split('\n').length+' 条');
+};
+for(const id of ['q','fkind','fcc','fstable']) $('#'+id).oninput=renderRows;
+$('#tbl thead').onclick=e=>{const k=e.target.dataset.k; if(!k) return; if(sortK===k) sortDir=-sortDir; else {sortK=k; sortDir=(k==='speed_mbps'||k==='score'||k==='streak')?-1:1} renderRows()};
+$('#cfgsave').onclick=()=>saveConfig().catch(e=>toast(e.message));
+$('#manualsave').onclick=()=>saveConfig().catch(e=>toast(e.message));
+$('#cfgreset').onclick=async()=>{ if(!confirm('把所有参数恢复为默认值？（域名保留）')) return; await api('/api/config/reset',{}); await load(); toast('已恢复默认') };
+$('#domain').onchange=()=>saveConfig(true).catch(e=>toast(e.message));
+$('#histtbl').onclick=async e=>{const id=e.target.dataset.net; if(!id) return; viewNet=id; await load(); $('#tabs button[data-t=result]').click()};
+
+async function saveSources(list){ try{ await api('/api/sources',list); await load(); return true }catch(e){ toast(e.message); return false } }
+$('#srctbl').onclick=async e=>{
+  const d=e.target.dataset, list=S.sources.map(s=>({...s}));
+  if(d.en!==undefined){ list[d.en].enabled=e.target.checked; await saveSources(list); }
+  else if(d.del!==undefined){ if(confirm('删除来源「'+list[d.del].name+'」？')){ list.splice(d.del,1); await saveSources(list); } }
+  else if(d.ed!==undefined) openDlg(+d.ed);
+};
+function openDlg(i){
+  editIdx=i; const s=i>=0?S.sources[i]:{name:'',category:'third',url:'',items:[],label:'',ttl_hours:6,ipv6:false};
+  $('#dlgtitle').textContent=i>=0?'编辑来源':'添加来源';
+  $('#s-name').value=s.name; $('#s-cat').value=s.category; $('#s-url').value=s.url||''; $('#s-items').value=(s.items||[]).join('\n');
+  $('#s-label').value=s.label||''; $('#s-ttl').value=s.ttl_hours??6; $('#s-v6').checked=!!s.ipv6;
+  $('#dlg').showModal();
+}
+$('#srcadd').onclick=()=>openDlg(-1);
+$('#dlgcancel').onclick=()=>$('#dlg').close();
+$('#dlgok').onclick=async()=>{
+  const old=editIdx>=0?S.sources[editIdx]:{enabled:true};
+  const s={...old,name:$('#s-name').value.trim(),category:$('#s-cat').value,url:$('#s-url').value.trim(),
+    items:$('#s-items').value.split('\n').map(x=>x.trim()).filter(Boolean),label:$('#s-label').value.trim(),
+    ttl_hours:Number($('#s-ttl').value)||0,ipv6:$('#s-v6').checked};
+  const list=S.sources.map(x=>({...x})); if(editIdx>=0) list[editIdx]=s; else list.push(s);
+  if(await saveSources(list)) $('#dlg').close();
+};
+$('#srcreset').onclick=async()=>{ if(!confirm('恢复为内置来源清单？你添加和修改的来源会丢失。')) return; await api('/api/sources/reset',{}); await load(); toast('已恢复') };
+
+buildForm();
+load().then(()=>{ (S.backlog||[]).forEach(onEvent); connect(); }).catch(e=>{$('#alerts').innerHTML=`<div class="err">${esc(e.message)}</div>`});
+</script>
+</body>
+</html>

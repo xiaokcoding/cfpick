@@ -1,0 +1,357 @@
+//! 本地网页界面：只是引擎的一层壳。
+use crate::config::{now, Config, DataDir, Source};
+use crate::engine::{self, Mode, RunOpts};
+use crate::model::{Event, Reporter, RunResult};
+use crate::output::{format_csv, format_list, select};
+use crate::store::list_networks;
+use anyhow::{Context, Result};
+use axum::extract::{Query, State};
+use axum::http::{header, StatusCode};
+use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use futures::Stream;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::convert::Infallible;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::StreamExt;
+
+const INDEX: &str = include_str!("../assets/index.html");
+
+#[derive(Clone)]
+struct App {
+    dir: DataDir,
+    rep: Reporter,
+    running: Arc<AtomicBool>,
+    /// 本次运行已发生的事件，页面刷新后可以补上进度。
+    backlog: Arc<Mutex<Vec<Event>>>,
+    /// 本进程里最近一次跑完的网络。
+    current: Arc<Mutex<Option<String>>>,
+}
+
+struct ApiErr(anyhow::Error);
+impl IntoResponse for ApiErr {
+    fn into_response(self) -> Response {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": format!("{:#}", self.0) })),
+        )
+            .into_response()
+    }
+}
+impl<E: Into<anyhow::Error>> From<E> for ApiErr {
+    fn from(e: E) -> Self {
+        ApiErr(e.into())
+    }
+}
+type Api<T> = std::result::Result<T, ApiErr>;
+
+pub async fn serve(dir: DataDir, listen: Option<String>, open: bool) -> Result<()> {
+    let cfg = dir.load_config()?;
+    let listen = listen.unwrap_or(cfg.listen.clone());
+    let app = App {
+        dir,
+        rep: Reporter::new(),
+        running: Arc::new(AtomicBool::new(false)),
+        backlog: Default::default(),
+        current: Default::default(),
+    };
+    // 把事件攒进 backlog
+    let mut rx = app.rep.subscribe();
+    let backlog = app.backlog.clone();
+    tokio::spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(e) => {
+                    let mut b = backlog.lock().unwrap();
+                    if let Event::Stage { id, .. } = &e {
+                        // 同一阶段只留最新进度
+                        if let Some(Event::Stage { id: last, .. }) = b.last() {
+                            if last == id {
+                                b.pop();
+                            }
+                        }
+                    }
+                    b.push(e);
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(_) => break,
+            }
+        }
+    });
+    let router = Router::new()
+        .route("/", get(|| async { Html(INDEX) }))
+        .route("/api/state", get(state))
+        .route("/api/config", post(save_config))
+        .route("/api/config/reset", post(reset_config))
+        .route("/api/sources", post(save_sources))
+        .route("/api/sources/reset", post(reset_sources))
+        .route("/api/run", post(start))
+        .route("/api/cancel", post(cancel))
+        .route("/api/events", get(events))
+        .route("/api/export", get(export))
+        .with_state(app);
+    let listener = tokio::net::TcpListener::bind(&listen)
+        .await
+        .with_context(|| format!("无法监听 {listen}（端口被占用？可用 --listen 换一个）"))?;
+    let addr = listener.local_addr()?;
+    let url = format!(
+        "http://{}",
+        if addr.ip().is_unspecified() {
+            format!("127.0.0.1:{}", addr.port())
+        } else {
+            addr.to_string()
+        }
+    );
+    eprintln!("网页界面：{url}  （Ctrl+C 退出）");
+    if !addr.ip().is_loopback() {
+        eprintln!("注意：正在监听非本机地址，局域网内其他设备也能打开这个界面。");
+    }
+    if open {
+        open_browser(&url);
+    }
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
+    Ok(())
+}
+
+fn open_browser(url: &str) {
+    let r = if cfg!(target_os = "windows") {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(url).spawn()
+    } else {
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+    };
+    let _ = r;
+}
+
+fn pick_result(app: &App, network: Option<&str>) -> (Option<RunResult>, Vec<Value>) {
+    let nets = list_networks(&app.dir);
+    let want = network
+        .map(|s| s.to_string())
+        .or_else(|| app.current.lock().unwrap().clone());
+    let res = want
+        .as_ref()
+        .and_then(|w| nets.iter().find(|s| &s.network.id == w))
+        .or(nets.first())
+        .and_then(|s| s.last.clone());
+    let list = nets
+        .iter()
+        .map(|s| {
+            json!({
+                "id": s.network.id, "name": s.network.name,
+                "last_run": s.last.as_ref().map(|l| l.started).unwrap_or(0),
+                "last_full": s.last_full,
+                "mode": s.last.as_ref().map(|l| l.mode.clone()).unwrap_or_default(),
+                "stable": s.last.as_ref().map(|l| l.rows.iter().filter(|r| r.stable).count()).unwrap_or(0),
+                "segs": s.segs.len(), "good": s.good.len(),
+            })
+        })
+        .collect();
+    (res, list)
+}
+
+#[derive(Deserialize, Default)]
+struct StateQ {
+    network: Option<String>,
+}
+
+async fn state(State(app): State<App>, Query(q): Query<StateQ>) -> Api<Json<Value>> {
+    let cfg = app.dir.load_config()?;
+    let sources = app.dir.load_sources()?;
+    let (result, networks) = pick_result(&app, q.network.as_deref());
+    let list = result
+        .as_ref()
+        .map(|r| select(&r.rows, &cfg))
+        .unwrap_or_default();
+    let picked: Vec<String> = list.iter().map(|r| r.key()).collect();
+    Ok(Json(json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "now": now(),
+        "config": cfg,
+        "defaults": Config::default(),
+        "sources": sources,
+        "running": app.running.load(Ordering::SeqCst),
+        "backlog": *app.backlog.lock().unwrap(),
+        "result": result,
+        "networks": networks,
+        "list": format_list(&list),
+        "picked": picked,
+        "data_dir": app.dir.path().display().to_string(),
+    })))
+}
+
+async fn save_config(State(app): State<App>, Json(mut cfg): Json<Config>) -> Api<Json<Value>> {
+    cfg.sanitize();
+    app.dir.save_config(&cfg)?;
+    Ok(Json(json!({ "ok": true, "config": cfg })))
+}
+
+async fn reset_config(State(app): State<App>) -> Api<Json<Value>> {
+    let old = app.dir.load_config()?;
+    let cfg = Config {
+        domain: old.domain,
+        listen: old.listen,
+        ..Default::default()
+    };
+    app.dir.save_config(&cfg)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn save_sources(State(app): State<App>, Json(list): Json<Vec<Source>>) -> Api<Json<Value>> {
+    let mut seen = std::collections::HashSet::new();
+    for s in &list {
+        if s.name.trim().is_empty() {
+            return Err(anyhow::anyhow!("来源名称不能为空").into());
+        }
+        if !seen.insert(s.name.clone()) {
+            return Err(anyhow::anyhow!("来源名称重复：{}", s.name).into());
+        }
+        if s.url.is_empty() && s.items.is_empty() {
+            return Err(anyhow::anyhow!("来源「{}」需要填网址或内容", s.name).into());
+        }
+        if !s.url.is_empty() && !s.url.starts_with("http://") && !s.url.starts_with("https://") {
+            return Err(
+                anyhow::anyhow!("来源「{}」的网址要以 http:// 或 https:// 开头", s.name).into(),
+            );
+        }
+    }
+    app.dir.save_sources(&list)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn reset_sources(State(app): State<App>) -> Api<Json<Value>> {
+    app.dir.reset_sources()?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize, Default)]
+struct StartReq {
+    #[serde(default)]
+    mode: String,
+    #[serde(default)]
+    refresh: bool,
+    #[serde(default)]
+    rescan_all: bool,
+}
+
+async fn start(State(app): State<App>, Json(req): Json<StartReq>) -> Api<Json<Value>> {
+    if app.running.swap(true, Ordering::SeqCst) {
+        return Err(anyhow::anyhow!("已经在运行了").into());
+    }
+    let loaded = app
+        .dir
+        .load_config()
+        .and_then(|c| Ok((c, app.dir.load_sources()?)));
+    let (cfg, sources) = match loaded {
+        Ok(x) => x,
+        Err(e) => {
+            app.running.store(false, Ordering::SeqCst);
+            return Err(e.into());
+        }
+    };
+    app.backlog.lock().unwrap().clear();
+    app.rep.reset();
+    let opts = RunOpts {
+        mode: match req.mode.as_str() {
+            "full" => Mode::Full,
+            "quick" => Mode::Quick,
+            _ => Mode::Auto,
+        },
+        refresh_sources: req.refresh,
+        rescan_all: req.rescan_all,
+        network: None,
+    };
+    tokio::spawn(async move {
+        let r = engine::run(&app.dir, &cfg, &sources, &opts, &app.rep).await;
+        let ev = match r {
+            Ok(res) => {
+                *app.current.lock().unwrap() = Some(res.network.id.clone());
+                Event::Finished {
+                    ok: true,
+                    error: String::new(),
+                }
+            }
+            Err(e) => Event::Finished {
+                ok: false,
+                error: format!("{e:#}"),
+            },
+        };
+        app.running.store(false, Ordering::SeqCst);
+        app.rep.send(ev);
+    });
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn cancel(State(app): State<App>) -> Json<Value> {
+    app.rep.cancel();
+    Json(json!({ "ok": true }))
+}
+
+async fn events(
+    State(app): State<App>,
+) -> Sse<impl Stream<Item = std::result::Result<SseEvent, Infallible>>> {
+    let st = BroadcastStream::new(app.rep.subscribe()).filter_map(|e| {
+        let e = e.ok()?;
+        Some(Ok(SseEvent::default().data(serde_json::to_string(&e).ok()?)))
+    });
+    Sse::new(st).keep_alive(KeepAlive::default())
+}
+
+#[derive(Deserialize)]
+struct ExportQ {
+    #[serde(default)]
+    format: String,
+    network: Option<String>,
+    /// all=1 导出全部决赛行，否则只导出最终列表。
+    #[serde(default)]
+    all: u8,
+}
+
+async fn export(State(app): State<App>, Query(q): Query<ExportQ>) -> Api<Response> {
+    let cfg = app.dir.load_config()?;
+    let (res, _) = pick_result(&app, q.network.as_deref());
+    let res = res.context("还没有结果")?;
+    let rows = if q.all == 1 {
+        res.rows.clone()
+    } else {
+        select(&res.rows, &cfg)
+    };
+    let (body, mime, ext) = match q.format.as_str() {
+        "csv" => (
+            format!("\u{feff}{}", format_csv(&rows)),
+            "text/csv; charset=utf-8",
+            "csv",
+        ),
+        _ => (
+            format!("{}\n", format_list(&rows)),
+            "text/plain; charset=utf-8",
+            "txt",
+        ),
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, mime.to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"cfpick.{ext}\""),
+            ),
+        ],
+        body,
+    )
+        .into_response())
+}
