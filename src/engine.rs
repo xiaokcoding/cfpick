@@ -1440,7 +1440,15 @@ pub async fn run(
                 if rep.cancelled() {
                     bail!("已取消");
                 }
-                let r = prober.speed(saddr(&finals[i]), &url, secs).await;
+                // 测速地址返回 HTTP 错误就换下一个备用地址；连接类错误是这个 IP 的问题，不再试
+                let mut r = prober.speed(saddr(&finals[i]), &url, secs).await;
+                for u in speed_urls.iter().skip(cur + 1) {
+                    if !matches!(&r, Err(e) if e.starts_with("测速地址返回")) || rep.cancelled()
+                    {
+                        break;
+                    }
+                    r = prober.speed(saddr(&finals[i]), u, secs).await;
+                }
                 finals[i].speed_mbps = r.ok();
                 finals[i].speed_err = None;
                 // 测不了也记下时间，下次先轮到别的
