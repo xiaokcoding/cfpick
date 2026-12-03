@@ -1343,7 +1343,7 @@ pub async fn run(
         // 当前测速地址连续在几个不同的 IP 上返回了 HTTP 错误
         let mut fails: HashSet<usize> = HashSet::new();
         let mut retried: HashSet<usize> = HashSet::new();
-        let mut http_fails = 0usize;
+        let mut http_fails: HashSet<usize> = HashSet::new();
         rep.stage("speed", "下载测速", 0, total, 0, total == 0);
         let conc = if full { 1 } else { 2 };
         let mut queue: std::collections::VecDeque<(usize, SocketAddr)> =
@@ -1367,7 +1367,7 @@ pub async fn run(
                     Ok(v) => {
                         okn += 1;
                         fails.clear();
-                        http_fails = 0;
+                        http_fails.clear();
                         finals[i].speed_mbps = Some(v);
                         finals[i].speed_at = t;
                         finals[i].speed_err = None;
@@ -1382,7 +1382,7 @@ pub async fn run(
                             last_err = e.clone();
                         }
                         if http {
-                            http_fails += 1;
+                            http_fails.insert(i);
                         }
                         if blame_url && (has_next || http) && retried.insert(i) {
                             // 排到队尾再测一次（换了测速地址后会用新地址）
@@ -1404,13 +1404,13 @@ pub async fn run(
             if fails.len() >= 2 && has_next {
                 cur += 1;
                 fails.clear();
-                http_fails = 0;
+                http_fails.clear();
                 retried.clear();
                 rep.info(format!(
                     "测速地址 {} 不可用（{last_err}），改用 {}",
                     url.host, speed_urls[cur].host
                 ));
-            } else if http_fails >= 3 && !has_next {
+            } else if http_fails.len() >= 3 && !has_next {
                 let w = format!(
                     "测速地址都不可用（{last_err}），已停止测速，没测到的地址按延迟和丢包排序。可稍后再试，或在参数里换一个测速地址。"
                 );
