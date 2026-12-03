@@ -206,11 +206,18 @@ impl Prober {
             .find(|(k, _)| *k == "ip")
             .map(|(_, v)| v.to_string());
         match colo {
-            Some(colo) if !colo.is_empty() => Ok(Trace {
-                colo,
-                ip: ip.unwrap_or_default(),
-                ms,
-            }),
+            // 机房代码只接受短的字母数字串：非加密端口上的响应可能被篡改
+            Some(colo)
+                if !colo.is_empty()
+                    && colo.len() <= 8
+                    && colo.chars().all(|c| c.is_ascii_alphanumeric()) =>
+            {
+                Ok(Trace {
+                    colo,
+                    ip: ip.unwrap_or_default(),
+                    ms,
+                })
+            }
             _ => Err("不是 Cloudflare 响应".into()),
         }
     }
