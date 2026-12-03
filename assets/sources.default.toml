@@ -1,0 +1,358 @@
+# cfpick 来源配置。增删来源只改这个文件（或在网页界面「来源管理」里改），不用改代码。
+#
+# 字段：
+#   name      来源名（唯一），显示在结果表「来源」列
+#   category  official   官方 IP 段（CIDR 列表，每个 /24 抽样全量扫）
+#             third      第三方优选结果（IP 列表，优先候选）
+#             proxy      反代 IP（不在 CF 网段，必须通过证书和可用性验证）
+#             domain     优选域名（解析后参与测试，按 label 标注）
+#   url       抓取地址；正文里的 IP / CIDR（domain 类为域名）会被自动提取，文本、HTML、JSON、CSV 都可以
+#   items     直接内置的条目（IP、CIDR 或域名），可与 url 同时使用；url 失败时作为兜底
+#   label     输出标注（domain 类必填，例如「乌克兰官方」；其他类留空则按机房地区标注）
+#   method / body  需要 POST 的接口用
+#   ipv6      true 表示该来源只在打开 IPv6 开关时使用
+#   ttl_hours 抓取缓存时间，未过期不重新拉取
+#   enabled   是否启用
+
+# ───────────── 官方 IP 段 ─────────────
+[[source]]
+name = "CF官方v4"
+category = "official"
+url = "https://www.cloudflare.com/ips-v4"
+ttl_hours = 24
+items = [
+  "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+  "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+  "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+  "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+]
+
+[[source]]
+name = "CF官方v6"
+category = "official"
+url = "https://www.cloudflare.com/ips-v6"
+ipv6 = true
+ttl_hours = 24
+items = [
+  "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+  "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+]
+
+# ───────────── 第三方优选结果 ─────────────
+[[source]]
+name = "hostmonit"
+category = "third"
+url = "https://api.hostmonit.com/get_optimization_ip"
+method = "POST"
+body = '{"key":"iDetkOys"}'
+ttl_hours = 6
+
+[[source]]
+name = "uouin"
+category = "third"
+url = "https://api.uouin.com/cloudflare.html"
+ttl_hours = 2
+
+[[source]]
+name = "bestcf-uouin"
+category = "third"
+url = "https://bestcf.pages.dev/uouin/all.txt"
+ttl_hours = 2
+
+[[source]]
+name = "bestcf-nirevil"
+category = "third"
+url = "https://bestcf.pages.dev/nirevil/ipv4.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-lzj"
+category = "third"
+url = "https://bestcf.pages.dev/lzj/all.txt"
+ttl_hours = 6
+
+[[source]]
+name = "wetest-v4"
+category = "third"
+url = "https://www.wetest.vip/page/cloudflare/address_v4.html"
+ttl_hours = 2
+
+[[source]]
+name = "wetest-v6"
+category = "third"
+url = "https://www.wetest.vip/page/cloudflare/address_v6.html"
+ipv6 = true
+ttl_hours = 2
+
+[[source]]
+name = "vps789"
+category = "third"
+url = "https://vps789.com/openApi/cfIpApi"
+ttl_hours = 2
+
+[[source]]
+name = "vps789-top20"
+category = "third"
+url = "https://vps789.com/openApi/cfIpTop20"
+ttl_hours = 2
+
+[[source]]
+name = "090227-CloudFlareYes"
+category = "third"
+url = "https://addressesapi.090227.xyz/CloudFlareYes"
+ttl_hours = 2
+
+[[source]]
+name = "090227-api-cmcc"
+category = "third"
+url = "https://addressesapi.090227.xyz/cmcc"
+ttl_hours = 2
+
+[[source]]
+name = "090227-api-ct"
+category = "third"
+url = "https://addressesapi.090227.xyz/ct"
+ttl_hours = 2
+
+[[source]]
+name = "090227-api-164746"
+category = "third"
+url = "https://addressesapi.090227.xyz/ip.164746.xyz"
+ttl_hours = 2
+
+[[source]]
+name = "cf090227-cmcc"
+category = "third"
+url = "https://cf.090227.xyz/cmcc"
+ttl_hours = 2
+
+[[source]]
+name = "cf090227-ct"
+category = "third"
+url = "https://cf.090227.xyz/ct"
+ttl_hours = 2
+
+[[source]]
+name = "cf090227-cu"
+category = "third"
+url = "https://cf.090227.xyz/cu"
+ttl_hours = 2
+
+[[source]]
+name = "164746-top10"
+category = "third"
+url = "https://ip.164746.xyz/ipTop10.html"
+ttl_hours = 2
+
+[[source]]
+name = "164746-top"
+category = "third"
+url = "https://ip.164746.xyz/ipTop.html"
+ttl_hours = 2
+
+[[source]]
+name = "IPDB-bestcf"
+category = "third"
+url = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/bestcf.txt"
+ttl_hours = 6
+
+[[source]]
+name = "IPDB-BestCF-csv"
+category = "third"
+url = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestCF/ipv4.csv"
+ttl_hours = 6
+
+[[source]]
+name = "ipdb-api-bestcf"
+category = "third"
+url = "https://ipdb.api.030101.xyz/?type=bestcf&country=true"
+ttl_hours = 6
+
+[[source]]
+name = "joname1-v4"
+category = "third"
+url = "https://raw.githubusercontent.com/joname1/BestCFip/main/ipv4.txt"
+ttl_hours = 12
+
+[[source]]
+name = "joname1-v6"
+category = "third"
+url = "https://raw.githubusercontent.com/joname1/BestCFip/main/ipv6.txt"
+ipv6 = true
+ttl_hours = 12
+
+[[source]]
+name = "KafeMars-bestips"
+category = "third"
+url = "https://raw.githubusercontent.com/KafeMars/best-ips-domains/main/cf-bestips.txt"
+ttl_hours = 12
+
+[[source]]
+name = "KafeMars-HK"
+category = "third"
+url = "https://raw.githubusercontent.com/KafeMars/best-ips-domains/main/HK_IP4"
+ttl_hours = 12
+
+[[source]]
+name = "KafeMars-JP"
+category = "third"
+url = "https://raw.githubusercontent.com/KafeMars/best-ips-domains/main/CF-BestIPs-JP"
+ttl_hours = 12
+
+[[source]]
+name = "KafeMars-SG"
+category = "third"
+url = "https://raw.githubusercontent.com/KafeMars/best-ips-domains/main/CF-BestIPs-SG"
+ttl_hours = 12
+
+[[source]]
+name = "CFST默认段"
+category = "third"
+url = "https://raw.githubusercontent.com/XIU2/CloudflareSpeedTest/master/ip.txt"
+ttl_hours = 72
+
+# ───────────── 反代 IP（不在 CF 网段，需通过验证） ─────────────
+[[source]]
+name = "ipdb-proxy"
+category = "proxy"
+url = "https://ipdb.api.030101.xyz/?type=proxy"
+ttl_hours = 6
+
+[[source]]
+name = "ipdb-bestproxy"
+category = "proxy"
+url = "https://ipdb.api.030101.xyz/?type=bestproxy&country=true"
+ttl_hours = 6
+
+[[source]]
+name = "IPDB-proxy"
+category = "proxy"
+url = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/proxy.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-s5gy"
+category = "proxy"
+url = "https://bestcf.pages.dev/s5gy/all.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-xinyitang3"
+category = "proxy"
+url = "https://bestcf.pages.dev/xinyitang3/ipv4.txt"
+ttl_hours = 6
+
+[[source]]
+name = "KafeMars-US"
+category = "proxy"
+url = "https://raw.githubusercontent.com/KafeMars/best-ips-domains/main/US_IP4"
+ttl_hours = 12
+
+# ───────────── 优选域名 ─────────────
+[[source]]
+name = "乌克兰官方"
+category = "domain"
+label = "乌克兰官方"
+items = ["mfa.gov.ua"]
+
+[[source]]
+name = "Shopify官方"
+category = "domain"
+label = "Shopify官方"
+items = ["www.shopify.com"]
+
+[[source]]
+name = "Visa官方"
+category = "domain"
+label = "Visa官方"
+items = ["www.visa.cn"]
+
+[[source]]
+name = "time.is"
+category = "domain"
+label = "time.is"
+items = ["time.is"]
+
+[[source]]
+name = "icook香港"
+category = "domain"
+label = "icook香港"
+items = ["icook.hk"]
+
+[[source]]
+name = "icook台湾"
+category = "domain"
+label = "icook台湾"
+items = ["icook.tw"]
+
+[[source]]
+name = "CF测速站"
+category = "domain"
+label = "CF测速站"
+items = ["speed.cloudflare.com"]
+
+[[source]]
+name = "CF官方CDN"
+category = "domain"
+label = "CF官方CDN"
+items = ["cdnjs.cloudflare.com"]
+
+[[source]]
+name = "CM优选域名"
+category = "domain"
+label = "CM优选"
+items = ["cf.090227.xyz"]
+
+[[source]]
+name = "182682优选域名"
+category = "domain"
+label = "182682优选"
+items = ["cloudflare.182682.xyz"]
+
+[[source]]
+name = "030101优选域名"
+category = "domain"
+label = "030101优选"
+items = ["bestcf.030101.xyz"]
+
+[[source]]
+name = "sin.fan优选域名"
+category = "domain"
+label = "sin.fan优选"
+items = ["saas.sin.fan"]
+
+[[source]]
+name = "877774优选域名"
+category = "domain"
+label = "877774优选"
+items = ["cf.877774.xyz"]
+
+[[source]]
+name = "cfcdn优选域名"
+category = "domain"
+label = "cfcdn优选"
+items = ["cfip.cfcdn.vip"]
+
+[[source]]
+name = "0sm优选域名"
+category = "domain"
+label = "0sm优选"
+items = ["cf.0sm.com"]
+
+[[source]]
+name = "993888优选域名"
+category = "domain"
+label = "993888优选"
+items = ["ips.993888.xyz"]
+
+[[source]]
+name = "dnsspeed优选域名"
+category = "domain"
+label = "dnsspeed优选"
+items = ["ns.dnsspeed.top"]
+
+[[source]]
+name = "doon优选域名"
+category = "domain"
+label = "doon优选"
+items = ["cdns.doon.eu.org"]

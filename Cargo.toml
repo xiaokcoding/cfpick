@@ -1,0 +1,37 @@
+[package]
+name = "cfpick"
+version = "0.1.0"
+edition = "2021"
+description = "Cloudflare 优选 IP/域名工具，生成 edgetunnel 优选列表"
+license = "MIT"
+
+[lib]
+name = "cfpick"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cfpick"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = "0.7"
+clap = { version = "4", features = ["derive"] }
+futures = "0.3"
+ipnet = "2"
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+toml = "0.8"
+webpki-roots = "0.26"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
