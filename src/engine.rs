@@ -1281,7 +1281,11 @@ pub async fn run(
         let mut optional: Vec<usize> = idx
             .iter()
             .copied()
-            .filter(|i| is_optional(&finals[*i]) && !fresh(&finals[*i]))
+            // 24 小时内试过的（不管成没成）不重复试
+            .filter(|i| {
+                is_optional(&finals[*i])
+                    && t.saturating_sub(finals[*i].speed_at) >= SPEED_FRESH_SECS
+            })
             .collect();
         optional.sort_by_key(|i| finals[*i].speed_at);
         if !full {
