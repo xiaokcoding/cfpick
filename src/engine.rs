@@ -1454,6 +1454,9 @@ pub async fn run(
                 // 测不了也记下时间，下次先轮到别的
                 finals[i].speed_at = t;
             }
+            if rep.cancelled() {
+                bail!("已取消");
+            }
         }
         // 别的地址都能测速、唯独它被拒绝或中断：这个地址多半只是「看起来可用」
         if okn * 2 >= done && okn > 0 {
