@@ -1121,6 +1121,8 @@ pub async fn run(
             }
         }
         if cfg.min_speed_mbps > 0.0 {
+            // 测速站不可用且手上一个速度都没有时才放行；有旧的测速结果就只留测过的
+            let waive = speed_broken && !finals.iter().any(|r| r.stable && r.speed_mbps.is_some());
             for r in finals.iter_mut() {
                 if !r.stable {
                     continue;
@@ -1130,7 +1132,7 @@ pub async fn run(
                         r.stable = false;
                         r.note = "速度低于下限".into();
                     }
-                    None if !speed_broken => {
+                    None if !waive => {
                         r.stable = false;
                         r.note = "没有测速结果，无法确认达到速度下限".into();
                     }
