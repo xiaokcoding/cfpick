@@ -1270,8 +1270,6 @@ pub async fn run(
         let mut idx: Vec<usize> = (0..finals.len())
             .filter(|i| {
                 finals[*i].stable
-                    // 只开非加密端口的反代 IP 没法用 https 测速地址测，不测也不因此淘汰
-                    && !(finals[*i].proxy && is_plain(finals[*i].port))
                     && (need_speed
                         || *i < cfg.speed_count.min(n_ip)
                         || (*i >= n_ip && *i < n_ip + cfg.domain_count))
@@ -1392,7 +1390,12 @@ pub async fn run(
                             continue;
                         }
                         finals[i].speed_mbps = None;
-                        finals[i].speed_err = Some(e);
+                        // 非加密端口上的反代 IP 是借 443 测速的，它不开 443 不说明这个地址有问题
+                        finals[i].speed_err = if finals[i].proxy && is_plain(finals[i].port) {
+                            None
+                        } else {
+                            Some(e)
+                        };
                     }
                 }
                 done += 1;
