@@ -114,6 +114,15 @@ struct RunArgs {
     /// 测速数量
     #[arg(long)]
     speed_count: Option<usize>,
+    /// 延迟下限（毫秒），低于它的当作假延迟丢弃
+    #[arg(long)]
+    min_latency: Option<f64>,
+    /// 好段深挖：把延迟最低的 N 个 /24 段整段扫一遍
+    #[arg(long)]
+    dig: Option<usize>,
+    /// 强制直连：探测连接绑定到这个本机 IP 或网卡名（网卡名仅 Linux）
+    #[arg(long)]
+    bind: Option<String>,
     /// 忽略来源缓存，全部重新抓取
     #[arg(long)]
     refresh: bool,
@@ -303,6 +312,15 @@ async fn run(dir: DataDir, a: RunArgs) -> Result<()> {
     }
     if let Some(v) = a.speed_count {
         cfg.speed_count = v;
+    }
+    if let Some(v) = a.min_latency {
+        cfg.min_latency_ms = v;
+    }
+    if let Some(v) = a.dig {
+        cfg.dig_segs = v;
+    }
+    if let Some(v) = a.bind {
+        cfg.bind = v;
     }
     // 输出配额也决定决赛名单大小，要在测试前生效
     if let Some(v) = a.out.total {

@@ -249,11 +249,24 @@ url = "https://raw.githubusercontent.com/KafeMars/best-ips-domains/main/US_IP4"
 ttl_hours = 12
 
 # ───────────── 优选域名 ─────────────
+# 每个域名一条：解析出的 IP 一起参测，通过后域名本身进输出，标注用 label。
 [[source]]
-name = "乌克兰官方"
+name = "wetest.vip维护"
 category = "domain"
-label = "乌克兰官方"
-items = ["mfa.gov.ua"]
+label = "wetest.vip维护"
+items = ["cf.cloudflare.182682.xyz"]
+
+[[source]]
+name = "Mingyu维护"
+category = "domain"
+label = "Mingyu维护"
+items = ["bestcf.030101.xyz"]
+
+[[source]]
+name = "NexusMods"
+category = "domain"
+label = "NexusMods"
+items = ["staticdelivery.nexusmods.com"]
 
 [[source]]
 name = "Shopify官方"
@@ -262,10 +275,76 @@ label = "Shopify官方"
 items = ["www.shopify.com"]
 
 [[source]]
-name = "Visa官方"
+name = "乌克兰外交部"
 category = "domain"
-label = "Visa官方"
-items = ["www.visa.cn"]
+label = "乌克兰外交部"
+items = ["mfa.gov.ua"]
+
+[[source]]
+name = "MIYU维护"
+category = "domain"
+label = "MIYU维护"
+items = ["saas.sin.fan"]
+
+[[source]]
+name = "Ubisoft"
+category = "domain"
+label = "Ubisoft"
+items = ["store.ubi.com"]
+
+[[source]]
+name = "cf.130519.xyz"
+category = "domain"
+label = "cf.130519.xyz"
+items = ["cf.130519.xyz"]
+
+[[source]]
+name = "cf.008500.xyz"
+category = "domain"
+label = "cf.008500.xyz"
+items = ["cf.008500.xyz"]
+
+[[source]]
+name = "CM维护"
+category = "domain"
+label = "CM维护"
+items = ["cf.090227.xyz"]
+
+[[source]]
+name = "秋名山维护三网"
+category = "domain"
+label = "秋名山维护三网"
+items = ["cf.877774.xyz"]
+
+[[source]]
+name = "cdns.doon.eu.org"
+category = "domain"
+label = "cdns.doon.eu.org"
+items = ["cdns.doon.eu.org"]
+
+[[source]]
+name = "sub.danfeng.eu.org"
+category = "domain"
+label = "sub.danfeng.eu.org"
+items = ["sub.danfeng.eu.org"]
+
+[[source]]
+name = "www.5199dy.com"
+category = "domain"
+label = "www.5199dy.com"
+items = ["www.5199dy.com"]
+
+[[source]]
+name = "animal.nuaa.tech"
+category = "domain"
+label = "animal.nuaa.tech"
+items = ["animal.nuaa.tech"]
+
+[[source]]
+name = "yg2.ygkkk.dpdns.org"
+category = "domain"
+label = "yg2.ygkkk.dpdns.org"
+items = ["yg2.ygkkk.dpdns.org"]
 
 [[source]]
 name = "time.is"
@@ -298,61 +377,229 @@ label = "CF官方CDN"
 items = ["cdnjs.cloudflare.com"]
 
 [[source]]
-name = "CM优选域名"
-category = "domain"
-label = "CM优选"
-items = ["cf.090227.xyz"]
-
-[[source]]
-name = "182682优选域名"
+name = "182682优选"
 category = "domain"
 label = "182682优选"
 items = ["cloudflare.182682.xyz"]
 
 [[source]]
-name = "030101优选域名"
-category = "domain"
-label = "030101优选"
-items = ["bestcf.030101.xyz"]
-
-[[source]]
-name = "sin.fan优选域名"
-category = "domain"
-label = "sin.fan优选"
-items = ["saas.sin.fan"]
-
-[[source]]
-name = "877774优选域名"
-category = "domain"
-label = "877774优选"
-items = ["cf.877774.xyz"]
-
-[[source]]
-name = "cfcdn优选域名"
+name = "cfcdn优选"
 category = "domain"
 label = "cfcdn优选"
 items = ["cfip.cfcdn.vip"]
 
 [[source]]
-name = "0sm优选域名"
+name = "0sm优选"
 category = "domain"
 label = "0sm优选"
 items = ["cf.0sm.com"]
 
 [[source]]
-name = "993888优选域名"
+name = "993888优选"
 category = "domain"
 label = "993888优选"
 items = ["ips.993888.xyz"]
 
 [[source]]
-name = "dnsspeed优选域名"
+name = "dnsspeed优选"
 category = "domain"
 label = "dnsspeed优选"
 items = ["ns.dnsspeed.top"]
 
 [[source]]
-name = "doon优选域名"
+name = "Visa官方"
 category = "domain"
-label = "doon优选"
-items = ["cdns.doon.eu.org"]
+label = "Visa官方"
+items = ["www.visa.com"]
+
+[[source]]
+name = "Visa新加坡"
+category = "domain"
+label = "Visa新加坡"
+items = ["www.visa.com.sg"]
+
+[[source]]
+name = "Visa香港"
+category = "domain"
+label = "Visa香港"
+items = ["www.visa.com.hk"]
+
+[[source]]
+name = "Visa台湾"
+category = "domain"
+label = "Visa台湾"
+items = ["www.visa.com.tw"]
+
+[[source]]
+name = "Visa日本"
+category = "domain"
+label = "Visa日本"
+items = ["www.visa.co.jp"]
+
+[[source]]
+name = "Visa韩国"
+category = "domain"
+label = "Visa韩国"
+items = ["www.visakorea.com"]
+
+[[source]]
+name = "卡塔尔政府"
+category = "domain"
+label = "卡塔尔政府"
+items = ["www.gco.gov.qa"]
+
+[[source]]
+name = "瑞典政府"
+category = "domain"
+label = "瑞典政府"
+items = ["www.gov.se"]
+
+[[source]]
+name = "乌克兰政府"
+category = "domain"
+label = "乌克兰政府"
+items = ["www.gov.ua"]
+
+[[source]]
+name = "乌克兰军方"
+category = "domain"
+label = "乌克兰军方"
+items = ["www.zsu.gov.ua"]
+
+[[source]]
+name = "Udemy"
+category = "domain"
+label = "Udemy"
+items = ["www.udemy.com"]
+
+[[source]]
+name = "OkCupid"
+category = "domain"
+label = "OkCupid"
+items = ["www.okcupid.com"]
+
+[[source]]
+name = "DigitalOcean"
+category = "domain"
+label = "DigitalOcean"
+items = ["www.digitalocean.com"]
+
+[[source]]
+name = "www.whatismyip.com"
+category = "domain"
+label = "www.whatismyip.com"
+items = ["www.whatismyip.com"]
+
+[[source]]
+name = "www.ipget.net"
+category = "domain"
+label = "www.ipget.net"
+items = ["www.ipget.net"]
+
+[[source]]
+name = "www.hugedomains.com"
+category = "domain"
+label = "www.hugedomains.com"
+items = ["www.hugedomains.com"]
+
+[[source]]
+name = "世贸组织"
+category = "domain"
+label = "世贸组织"
+items = ["www.wto.org"]
+
+[[source]]
+name = "malaysia.com"
+category = "domain"
+label = "malaysia.com"
+items = ["malaysia.com"]
+
+[[source]]
+name = "russia.com"
+category = "domain"
+label = "russia.com"
+items = ["russia.com"]
+
+[[source]]
+name = "singapore.com"
+category = "domain"
+label = "singapore.com"
+items = ["singapore.com"]
+
+[[source]]
+name = "japan.com"
+category = "domain"
+label = "japan.com"
+items = ["japan.com"]
+
+[[source]]
+name = "Glassdoor"
+category = "domain"
+label = "Glassdoor"
+items = ["www.glassdoor.com"]
+
+[[source]]
+name = "Udacity"
+category = "domain"
+label = "Udacity"
+items = ["www.udacity.com"]
+
+[[source]]
+name = "www.iplocation.net"
+category = "domain"
+label = "www.iplocation.net"
+items = ["www.iplocation.net"]
+
+[[source]]
+name = "ip.sb"
+category = "domain"
+label = "ip.sb"
+items = ["ip.sb"]
+
+[[source]]
+name = "RackNerd"
+category = "domain"
+label = "RackNerd"
+items = ["www.racknerd.com"]
+
+[[source]]
+name = "CF开发者文档"
+category = "domain"
+label = "CF开发者文档"
+items = ["developers.cloudflare.com"]
+
+[[source]]
+name = "www.baipiao.eu.org"
+category = "domain"
+label = "www.baipiao.eu.org"
+items = ["www.baipiao.eu.org"]
+
+[[source]]
+name = "log.bpminecraft.com"
+category = "domain"
+label = "log.bpminecraft.com"
+items = ["log.bpminecraft.com"]
+
+[[source]]
+name = "www.wongnai.com"
+category = "domain"
+label = "www.wongnai.com"
+items = ["www.wongnai.com"]
+
+[[source]]
+name = "NexusMods主站"
+category = "domain"
+label = "NexusMods主站"
+items = ["www.nexusmods.com"]
+
+[[source]]
+name = "Namecheap"
+category = "domain"
+label = "Namecheap"
+items = ["www.namecheap.com"]
+
+[[source]]
+name = "Zendesk"
+category = "domain"
+label = "Zendesk"
+items = ["www.zendesk.com"]

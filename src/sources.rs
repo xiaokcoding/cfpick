@@ -5,7 +5,7 @@ use crate::store::{SourceCache, SourceCacheEntry};
 use futures::stream::{self, StreamExt};
 use ipnet::IpNet;
 use regex::Regex;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -31,6 +31,8 @@ impl Item {
 pub struct Fetched {
     pub source: Source,
     pub items: Vec<Item>,
+    /// 来源里写明了端口的 IPv4（如 `1.2.3.4:2053`）。反代 IP 往往只开这个端口。
+    pub ports: HashMap<IpAddr, u16>,
     pub status: SourceStatus,
 }
 
@@ -112,6 +114,33 @@ fn domain_re() -> &'static Regex {
 fn domain_scan_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| Regex::new(r"(?:[a-zA-Z0-9][a-zA-Z0-9-]{0,62}\.)+[a-zA-Z]{2,}").unwrap())
+}
+
+fn v4_port_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(r"(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}):(\d{2,5})").unwrap())
+}
+
+/// 提取正文里 `IPv4:端口` 形式的端口。
+pub fn extract_ports(body: &str) -> HashMap<IpAddr, u16> {
+    let bytes = body.as_bytes();
+    let mut out = HashMap::new();
+    for c in v4_port_re().captures_iter(body) {
+        let m = c.get(0).unwrap();
+        let before = m.start().checked_sub(1).map(|i| bytes[i]);
+        let after = bytes.get(m.end()).copied();
+        if before.is_some_and(|b| b.is_ascii_digit() || b == b'.' || b == b':')
+            || after.is_some_and(|b| b.is_ascii_digit() || b == b':')
+        {
+            continue;
+        }
+        if let (Ok(ip), Ok(p)) = (c[1].parse::<Ipv4Addr>(), c[2].parse::<u16>()) {
+            if p != 0 && v4_global(ip) {
+                out.entry(IpAddr::V4(ip)).or_insert(p);
+            }
+        }
+    }
+    out
 }
 
 /// 从任意正文（文本、HTML、JSON、CSV）里提取 IP 和 CIDR。
@@ -213,7 +242,10 @@ pub fn build_client(cfg: &Config) -> reqwest::Client {
     b.build().unwrap_or_default()
 }
 
-async fn fetch_one(client: &reqwest::Client, s: &Source) -> Result<Vec<Item>, String> {
+async fn fetch_one(
+    client: &reqwest::Client,
+    s: &Source,
+) -> Result<(Vec<Item>, HashMap<IpAddr, u16>), String> {
     let req = if s.method.eq_ignore_ascii_case("POST") {
         client
             .post(&s.url)
@@ -241,7 +273,7 @@ async fn fetch_one(client: &reqwest::Client, s: &Source) -> Result<Vec<Item>, St
     if items.is_empty() {
         return Err("正文里没有提取到条目".into());
     }
-    Ok(items)
+    Ok((items, extract_ports(&body)))
 }
 
 fn short_err(e: reqwest::Error) -> String {
@@ -277,6 +309,7 @@ pub async fn fetch_all(
                 ..Default::default()
             };
             let inline: Vec<Item> = s.items.iter().filter_map(|x| parse_item(x)).collect();
+            let mut ports = extract_ports(&s.items.join("\n"));
             let skip = if !s.enabled {
                 Some("已停用")
             } else if s.ipv6 && !cfg.ipv6 {
@@ -293,6 +326,7 @@ pub async fn fetch_all(
                     Fetched {
                         source: s,
                         items: vec![],
+                        ports: HashMap::new(),
                         status,
                     },
                     None,
@@ -314,11 +348,12 @@ pub async fn fetch_all(
                 if fresh && !force {
                     let p = prev.as_ref().unwrap();
                     items = cached(p);
+                    ports.extend(extract_ports(&p.items.join("\n")));
                     status.state = "cached".into();
                     status.fetched_at = p.fetched_at;
                 } else {
                     match fetch_one(&client, &s).await {
-                        Ok(got) => {
+                        Ok((got, got_ports)) => {
                             status.state = "ok".into();
                             status.fetched_at = t;
                             entry = Some(SourceCacheEntry {
@@ -326,8 +361,17 @@ pub async fn fetch_all(
                                 fetched_at: t,
                                 ok: true,
                                 error: String::new(),
-                                items: got.iter().map(item_str).collect(),
+                                items: got
+                                    .iter()
+                                    .map(|i| match i {
+                                        Item::Ip(ip) if got_ports.contains_key(ip) => {
+                                            format!("{}:{}", ip, got_ports[ip])
+                                        }
+                                        _ => item_str(i),
+                                    })
+                                    .collect(),
                             });
+                            ports.extend(got_ports);
                             items = got;
                         }
                         Err(e) => {
@@ -339,6 +383,7 @@ pub async fn fetch_all(
                                 Some(p) => {
                                     // 抓取失败：沿用上次成功的数据
                                     items = cached(p);
+                                    ports.extend(extract_ports(&p.items.join("\n")));
                                     status.state = "stale".into();
                                     status.fetched_at = p.fetched_at;
                                 }
@@ -370,6 +415,7 @@ pub async fn fetch_all(
                 Fetched {
                     source: s,
                     items,
+                    ports,
                     status,
                 },
                 entry,
@@ -424,6 +470,16 @@ mod tests {
         assert!(!s.iter().any(|x| x.starts_with("10.")));
         assert!(!s.iter().any(|x| x.starts_with("1.2.3")));
         assert_eq!(s.len(), 6, "{s:?}");
+    }
+
+    #[test]
+    fn ports_from_text() {
+        let p = extract_ports(
+            "104.16.1.2:2053#HK 8.8.4.4 1.2.3.4:443, 5.6.7.8:123456 12:30:45 9.9.9.9:80:1",
+        );
+        assert_eq!(p.get(&"104.16.1.2".parse().unwrap()), Some(&2053));
+        assert_eq!(p.get(&"1.2.3.4".parse().unwrap()), Some(&443));
+        assert_eq!(p.len(), 2);
     }
 
     #[test]
