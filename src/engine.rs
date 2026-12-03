@@ -1288,7 +1288,7 @@ pub async fn run(
             })
             .collect();
         optional.sort_by_key(|i| finals[*i].speed_at);
-        if !full {
+        if !full && !need_speed {
             optional.truncate(QUICK_SPEED_TESTS);
         }
         idx.retain(|i| !is_optional(&finals[*i]));
