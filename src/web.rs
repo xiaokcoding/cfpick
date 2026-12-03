@@ -182,6 +182,7 @@ fn pick_result(app: &App, network: Option<&str>) -> (Option<RunResult>, Vec<Valu
                 "mode": s.last.as_ref().map(|l| l.mode.clone()).unwrap_or_default(),
                 "stable": s.last.as_ref().map(|l| l.rows.iter().filter(|r| r.stable).count()).unwrap_or(0),
                 "segs": s.segs.len(), "good": s.good.len(),
+                "runs": s.runs,
             })
         })
         .collect();
@@ -220,6 +221,9 @@ async fn state(State(app): State<App>, Query(q): Query<StateQ>) -> Api<Json<Valu
 
 async fn save_config(State(app): State<App>, Json(mut cfg): Json<Config>) -> Api<Json<Value>> {
     cfg.sanitize();
+    if let Err(e) = crate::probe::set_bind(&cfg.bind) {
+        return Err(anyhow::anyhow!("「强制直连」设置无效：{e}").into());
+    }
     app.dir.save_config(&cfg)?;
     Ok(Json(json!({ "ok": true, "config": cfg })))
 }

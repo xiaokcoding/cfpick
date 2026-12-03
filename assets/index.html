@@ -116,7 +116,11 @@ tr.off td{opacity:.5}
         </span>
       </div>
       <textarea id="list" rows="10" readonly spellcheck="false"></textarea>
-      <div class="mute" style="margin-top:6px">复制后粘贴到 edgetunnel 后台的优选列表即可。条数、每地区保留几条在「参数」里改，改完立即生效，不用重测。</div>
+      <div class="mute" style="margin-top:6px">复制后粘贴到 edgetunnel 后台的优选列表即可。默认按综合评分取最优的若干条，不按地区分配。条数等在「参数」里改，改完立即生效，不用重测。</div>
+    </div>
+    <div class="card" id="colocard">
+      <div class="row" style="margin-bottom:6px"><h3 style="margin:0">机房分布</h3><span class="mute">每个机房的可用 IP 数和最低延迟。点一下把它加入或移出「指定地区」，之后的测试只在选中的机房里挑（并且每次都重测这些机房的段）。</span></div>
+      <div id="colos" class="row" style="gap:6px;flex-wrap:wrap"></div>
     </div>
     <div class="card">
       <div class="stat" id="stats"></div>
@@ -124,7 +128,7 @@ tr.off td{opacity:.5}
         <input id="q" placeholder="筛选：地址 / 地区 / 来源" style="width:220px">
         <select id="fkind"><option value="">全部类型</option><option value="ip">官方段内 IP</option><option value="proxy">反代 IP</option><option value="domain">优选域名</option></select>
         <select id="fcc"><option value="">全部地区</option></select>
-        <label class="row" style="gap:5px"><input type="checkbox" id="fstable" checked>只看达标</label>
+        <label class="row" style="gap:5px" title="取消后还会显示没达标的，以及可用但没进决赛的地址"><input type="checkbox" id="fstable" checked>只看达标</label>
         <span class="mute" id="rown"></span>
       </div>
       <div class="scroll"><table id="tbl">
@@ -133,6 +137,7 @@ tr.off td{opacity:.5}
           <th class="s" data-k="address">地址</th><th class="s" data-k="label">标注</th><th class="s" data-k="kind">类型</th>
           <th class="s" data-k="colo">机房</th>
           <th class="s r" data-k="latency_ms">延迟</th><th class="s r" data-k="loss">丢包</th>
+          <th class="s r" data-k="jitter_ms" title="决赛复测里各次握手延迟的波动">抖动</th><th class="s r" data-k="http_ms" title="TLS 握手 + HTTP 首字节的耗时">首字节</th>
           <th class="s r" data-k="speed_mbps">速度</th><th class="s r" data-k="score">评分</th>
           <th class="s r" data-k="streak" title="连续多少次测试都达标">连续达标</th>
           <th>来源</th><th>备注</th>
@@ -171,6 +176,11 @@ tr.off td{opacity:.5}
     <div class="grid" id="g-test"></div>
   </div>
   <div class="card">
+    <h3>评分权重</h3>
+    <div class="mute" style="margin-bottom:8px">五项按权重加权成综合评分，数字越大越看重；填 0 表示不看这一项。没轮到测速的地址按已测地址的中位速度算。</div>
+    <div class="grid" id="g-score"></div>
+  </div>
+  <div class="card">
     <h3>重复运行</h3>
     <div class="grid" id="g-repeat"></div>
   </div>
@@ -186,6 +196,10 @@ tr.off td{opacity:.5}
     <h3>各网络的历史</h3>
     <div class="mute" style="margin-bottom:8px">每个网络（家宽 / 流量 / 公司）各存各的，换网络会自动识别。</div>
     <div class="scroll"><table id="histtbl"><thead><tr><th>网络</th><th>上次测试</th><th>方式</th><th class="r">达标</th><th class="r">已知段</th><th>上次全量</th><th></th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card">
+    <div class="row"><h3 style="margin:0">走势</h3><span class="mute" id="trendname"></span></div>
+    <div id="trend"></div>
   </div>
 </section>
 </div>
@@ -233,16 +247,18 @@ function ago(ts){
 const FIELDS={
  'g-out':[
   ['total','输出总条数','number'],
-  ['per_region','每个地区保留几条','number','0 表示不限'],
+  ['per_region','每个地区最多几条','number','0 表示不限：直接取综合评分最高的'],
+  ['per_seg','同一个 /24 段最多几个 IP','number','0 表示不限'],
   ['domain_count','保留几个优选域名','number','0 表示不要域名'],
   ['proxy_count','最多保留几个反代 IP','number','0 表示不要反代'],
   ['label_style','IP 标注样式','select',null,{cc:'国家/地区代码（HK）',colo:'机房代码（HKG）'}],
   ['proxy_suffix','反代 IP 标注后缀','text','如 HK-反代'],
  ],
  'g-test':[
-  ['ports','端口','list','逗号分隔。第一个是主端口，其余只对决赛地址再验证'],
+  ['ports','端口','list','逗号分隔。第一个是主端口，其余只对决赛地址再验证。80/8080/8880/2052/2082/2086/2095 按非加密端口测'],
   ['regions','指定地区','list','如 HK,JP,SJC；留空不限'],
   ['max_latency_ms','延迟上限（毫秒）','number'],
+  ['min_latency_ms','延迟下限（毫秒）','number','低于它的当作被代理劫持的假延迟丢弃；0 表示不限'],
   ['max_loss','丢包上限（0~1）','number',null,null,0.05],
   ['min_speed_mbps','速度下限（MB/s）','number','0 表示不限',null,0.5],
   ['speed_count','测速数量（前 N 名）','number'],
@@ -250,9 +266,19 @@ const FIELDS={
   ['concurrency','并发数','number'],
   ['confirm_rounds','决赛复测轮数','number','每一轮都达标才进最终列表'],
   ['speed_url','测速地址','text'],
+  ['speed_urls_extra','备用测速地址','urls','逗号或空格分隔。主地址被限流或不可用时自动改用'],
+  ['dig_segs','好段深挖','number','把延迟最低的 N 个 /24 段整段扫一遍，多挖些 IP；0 关闭'],
+  ['bind','强制直连','text','填本机物理网卡的 IP（Linux 也可填网卡名如 eth0），探测绕开 TUN 代理；留空不绑定'],
   ['fetch_proxy','抓取来源用的代理','text','如 http://127.0.0.1:7890；留空直连。只影响抓来源，不影响测试'],
   ['ipv6','IPv6','bool','打开后才测 IPv6 候选'],
   ['proxy','反代 IP','bool','通过验证才进结果，标注里会注明'],
+ ],
+ 'g-score':[
+  ['w_speed','速度','number',null,null,1],
+  ['w_latency','延迟','number',null,null,1],
+  ['w_loss','丢包','number',null,null,1],
+  ['w_jitter','抖动','number',null,null,1],
+  ['w_http','首字节延迟','number',null,null,1],
  ],
  'g-repeat':[
   ['quick_top','复测上次优胜者的数量','number'],
@@ -272,7 +298,7 @@ function buildForm(){
 function fillForm(c){
   for(const fs of Object.values(FIELDS)) for(const [k,,type] of fs){
     const el=$('#c-'+k);
-    if(type==='bool') el.checked=!!c[k]; else if(type==='list') el.value=(c[k]||[]).join(','); else el.value=c[k];
+    if(type==='bool') el.checked=!!c[k]; else if(type==='list') el.value=(c[k]||[]).join(','); else if(type==='urls') el.value=(c[k]||[]).join(', '); else el.value=c[k];
   }
   $('#domain').value=c.domain||''; $('#manual').value=(c.manual||[]).join('\n');
 }
@@ -284,6 +310,7 @@ function readForm(){
     else if(k==='max_loss'&&!(el.value!==''&&Number(el.value)>=0&&Number(el.value)<=1)) throw new Error('丢包上限要填 0 到 1 之间的数，如 0.25');
     else if(k==='ports'&&!el.value.trim()) throw new Error('至少要填一个端口');
     else if(type==='number'){const v=Number(el.value); if(el.value===''||isNaN(v)||v<0) throw new Error('「'+el.closest('.f').querySelector('label').textContent+'」要填数字'); c[k]=v;}
+    else if(type==='urls') c[k]=el.value.split(/[,，\s]+/).filter(Boolean);
     else if(type==='list'){const a=el.value.split(/[,，\s]+/).filter(Boolean); c[k]=k==='ports'?a.map(Number):a.map(x=>x.toUpperCase()); if(k==='ports'&&c[k].some(p=>!(p>0&&p<65536))) throw new Error('端口格式不对');}
     else c[k]=el.value.trim();
   }
@@ -322,6 +349,9 @@ function renderResult(){
   $('#stats').innerHTML=`<span>候选 <b>${st.candidates}</b></span><span>TCP 通 <b>${st.tcp_ok}</b></span><span>真正可用 <b>${st.verified}</b></span><span>进决赛 <b>${st.finalists}</b></span><span>已测速 <b>${st.speed_tested}</b></span><span>官方段 <b>${st.segs_scanned}</b>/${st.segs_total}（跳过已知不可用 ${st.segs_skipped_dead}）</span>`;
   const ccs=[...new Set(r.rows.map(x=>x.cc).filter(Boolean))].sort(), cur=$('#fcc').value;
   $('#fcc').innerHTML='<option value="">全部地区</option>'+ccs.map(c=>`<option>${esc(c)}</option>`).join(''); $('#fcc').value=ccs.includes(cur)?cur:'';
+  const reg=new Set(S.config.regions||[]);
+  $('#colocard').classList.toggle('hide',!(r.colos||[]).length);
+  $('#colos').innerHTML=(r.colos||[]).map(c=>`<button class="sm ${reg.has(c.colo)||reg.has(c.cc)?'pri':''}" data-colo="${esc(c.colo)}" title="${esc(c.cc)}">${esc(c.colo)} <span style="opacity:.7">${esc(c.cc)}</span> ×${c.count} · ${c.best_ms.toFixed(0)} ms</button>`).join('');
   renderRows();
 }
 function renderRows(){
@@ -354,13 +384,15 @@ function renderRows(){
       <td><span class="chip ${x.proxy?'px':''}">${esc(x.proxy?'反代':KIND[x.kind]||x.kind)}</span></td>
       <td>${esc(x.colo)} <span class="mute">${esc(x.cc)}</span></td>
       <td class="r">${x.latency_ms.toFixed(0)} ms</td>
-      <td class="r">${(x.loss*100).toFixed(0)}%</td>
+      <td class="r">${x.extra?'':(x.loss*100).toFixed(0)+'%'}</td>
+      <td class="r">${x.extra?'':(x.jitter_ms||0).toFixed(1)+' ms'}</td>
+      <td class="r">${x.http_ms!=null?x.http_ms.toFixed(0)+' ms':''}</td>
       <td class="r">${sp}</td>
-      <td class="r">${x.score.toFixed(0)}</td>
+      <td class="r">${x.extra?'':x.score.toFixed(0)}</td>
       <td class="r">${x.streak} 次</td>
       <td class="wrapc mute">${esc(x.sources.join('、'))}</td>
       <td class="mute">${esc(x.note||(x.unstable_seg?'所在段不稳定':''))}</td></tr>`;
-  }).join('')||'<tr><td colspan="12" class="mute">没有符合条件的行</td></tr>';
+  }).join('')||'<tr><td colspan="14" class="mute">没有符合条件的行</td></tr>';
 }
 function renderSources(){
   const list=S.sources;
@@ -379,7 +411,31 @@ function renderSources(){
 function renderHistory(){
   $('#histtbl tbody').innerHTML=S.networks.map(n=>`<tr><td>${esc(n.name)} <span class="mute">${esc(n.id)}</span></td><td>${ago(n.last_run)}</td>
     <td>${n.mode==='full'?'全量扫描':n.mode==='quick'?'日常复测':'—'}</td><td class="r">${n.stable}</td><td class="r">${n.segs}</td><td>${ago(n.last_full)}</td>
-    <td><button class="sm" data-net="${esc(n.id)}">查看结果</button></td></tr>`).join('')||'<tr><td colspan="7" class="mute">还没有历史</td></tr>';
+    <td><button class="sm" data-net="${esc(n.id)}">查看结果</button> <button class="sm" data-trend="${esc(n.id)}">走势</button></td></tr>`).join('')||'<tr><td colspan="7" class="mute">还没有历史</td></tr>';
+  renderTrend();
+}
+let trendNet=null;
+function chart(pts,series,unit){
+  const W=640,H=150,L=44,R=10,T=10,B=22;
+  const vals=series.flatMap(s=>pts.map(p=>p[s.k]).filter(v=>v!=null));
+  if(!vals.length) return '<div class="mute">还没有数据</div>';
+  const max=Math.max(...vals)*1.1||1, n=pts.length;
+  const x=i=>L+(n>1?i/(n-1):0.5)*(W-L-R), y=v=>T+(1-v/max)*(H-T-B);
+  const grid=[0,0.5,1].map(f=>`<line x1="${L}" x2="${W-R}" y1="${y(max*f)}" y2="${y(max*f)}" stroke="currentColor" opacity=".15"/><text x="${L-6}" y="${y(max*f)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${(max*f).toFixed(max<10?1:0)}</text>`).join('');
+  const d=new Date(pts[0].t*1000), e=new Date(pts[n-1].t*1000), fmt=t=>`${t.getMonth()+1}/${t.getDate()} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+  const lines=series.map(s=>{
+    const p=pts.map((q,i)=>q[s.k]==null?null:[x(i),y(q[s.k])]).filter(Boolean);
+    return `<polyline fill="none" stroke="${s.c}" stroke-width="2" points="${p.map(a=>a.join(',')).join(' ')}"/>`+p.map(a=>`<circle cx="${a[0]}" cy="${a[1]}" r="2.5" fill="${s.c}"/>`).join('');
+  }).join('');
+  const legend=series.map(s=>`<span style="color:${s.c}">■</span> ${esc(s.name)}`).join('　');
+  return `<div class="mute" style="margin:6px 0 2px">${legend}（${unit}）</div><svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;display:block">${grid}${lines}<text x="${L}" y="${H-5}" font-size="11" fill="currentColor" opacity=".7">${fmt(d)}</text><text x="${W-R}" y="${H-5}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${fmt(e)}</text></svg>`;
+}
+function renderTrend(){
+  const n=S.networks.find(x=>x.id===trendNet)||S.networks.find(x=>x.id===S.result?.network?.id)||S.networks[0];
+  if(!n){ $('#trend').innerHTML='<div class="mute">还没有历史</div>'; return }
+  const pts=n.runs||[];
+  $('#trendname').textContent=`${n.name} · 最近 ${pts.length} 次`;
+  $('#trend').innerHTML=pts.length?chart(pts,[{k:'avg_ms',name:'入选地址平均延迟',c:'#3b82f6'},{k:'best_ms',name:'最低延迟',c:'#10b981'}],'毫秒')+chart(pts,[{k:'avg_speed',name:'入选地址平均速度',c:'#f59e0b'}],'MB/s')+chart(pts,[{k:'stable',name:'达标数量',c:'#8b5cf6'}],'个'):'<div class="mute">这个网络还没有走势数据，再测一次就有了。</div>';
 }
 
 /* ───── 运行与进度 ───── */
@@ -439,7 +495,8 @@ $('#cfgsave').onclick=()=>saveConfig().catch(e=>toast(e.message));
 $('#manualsave').onclick=()=>saveConfig().catch(e=>toast(e.message));
 $('#cfgreset').onclick=async()=>{ if(!confirm('把本页所有参数恢复为默认值？（域名、手动导入不受影响）')) return; await api('/api/config/reset',{}); await load(); toast('已恢复默认') };
 $('#domain').onchange=()=>saveConfig(true).catch(e=>toast(e.message));
-$('#histtbl').onclick=async e=>{const id=e.target.dataset.net; if(!id) return; viewNet=id; await load(); $('#tabs button[data-t=result]').click()};
+$('#colos').onclick=async e=>{const b=e.target.closest('[data-colo]'); if(!b) return; const c=b.dataset.colo, a=new Set(S.config.regions||[]); if(a.has(c)) a.delete(c); else a.add(c); try{ await api('/api/config',{...S.config,regions:[...a]}); await load(); toast(a.size?'指定地区：'+[...a].join(',')+'（下次测试生效）':'已取消指定地区') }catch(err){toast(err.message)} };
+$('#histtbl').onclick=async e=>{ if(e.target.dataset.trend){ trendNet=e.target.dataset.trend; renderTrend(); return } const id=e.target.dataset.net; if(!id) return; viewNet=id; await load(); $('#tabs button[data-t=result]').click()};
 
 async function saveSources(list){ try{ await api('/api/sources',list); await load(); return true }catch(e){ toast(e.message); return false } }
 $('#srctbl').onclick=async e=>{

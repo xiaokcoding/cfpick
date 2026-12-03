@@ -1,9 +1,9 @@
 //! 引擎：候选汇总 → TCP 延迟 → 可用性与机房 → 决赛复测 → 测速 → 评分，并维护各网络的历史。
 use crate::config::{now, Category, Config, DataDir, Source};
-use crate::model::{colo_cc, Kind, NetInfo, Reporter, Row, RunResult, Stats};
+use crate::model::{colo_cc, ColoStat, Kind, NetInfo, Reporter, Row, RunPoint, RunResult, Stats};
 use crate::netinfo;
 use crate::output::make_label;
-use crate::probe::{tcp_ping, Prober, SpeedUrl, Trace};
+use crate::probe::{is_plain, tcp_ping, Prober, SpeedUrl, Trace};
 use crate::sources::{fetch_all, parse_item, Fetched, Item};
 use crate::store::{NetState, Seg, SEG_BLOCKED, SEG_DEAD, SEG_OK};
 use anyhow::{bail, Result};
@@ -40,6 +40,16 @@ const V6_SAMPLES: usize = 400;
 const SPEED_FRESH_SECS: u64 = 24 * 3600;
 const QUICK_SPEED_TESTS: usize = 6;
 const CONFIRM_PINGS: usize = 3;
+/// 抖动达到这个值（毫秒）记 0 分。
+const JITTER_BAD_MS: f64 = 50.0;
+/// TLS + HTTP 首字节大约是 TCP 握手的几倍，用来把首字节延迟折算到同一把尺上。
+const HTTP_FACTOR: f64 = 4.0;
+/// 指定地区时，日常复测最多重测多少个已知在这些机房的段。
+const REGION_SEGS: usize = 1500;
+/// 结果里最多附带多少个「可用但没进决赛」的地址。
+const EXTRA_ROWS: usize = 500;
+/// 走势图保留最近多少次运行。
+const RUN_POINTS: usize = 200;
 
 #[derive(Debug, Clone)]
 struct Cand {
@@ -51,6 +61,8 @@ struct Cand {
     /// 只因为是某个优选域名的解析结果才参测，不单独出行。
     only_domain: bool,
     unstable_seg: bool,
+    /// 来源指定的端口（仅用于 CF 网段之外的 IP，它们通常只开这一个端口）。
+    port: Option<u16>,
 }
 
 #[derive(Debug, Clone)]
@@ -64,6 +76,14 @@ struct DomainCand {
 fn seg_key(ip: Ipv4Addr) -> String {
     let o = ip.octets();
     format!("{}.{}.{}", o[0], o[1], o[2])
+}
+
+/// 机房是否在指定地区内（地区可以是机房代码或国家/地区代码；没指定则都算）。
+fn region_match(regions: &[String], colo: &str) -> bool {
+    regions.is_empty() || {
+        let cc = colo_cc(colo);
+        regions.iter().any(|r| r == colo || *r == cc)
+    }
 }
 
 fn seg_of(ip: IpAddr) -> String {
@@ -158,6 +178,7 @@ impl Pool {
             official,
             only_domain,
             unstable_seg: false,
+            port: None,
         });
         if !e.sources.iter().any(|s| s == source) && !source.is_empty() {
             e.sources.push(source.to_string());
@@ -190,13 +211,22 @@ pub async fn run(
     let host = cfg.verify_host().to_string();
     let port0 = cfg.ports[0];
     let mut warnings: Vec<String> = vec![];
-    let speed_url = match SpeedUrl::parse(&cfg.speed_url) {
-        Ok(u) => Some(u),
-        Err(e) => {
-            warnings.push(format!("{e}，本次不测速。"));
-            None
+    let mut speed_urls: Vec<SpeedUrl> = vec![];
+    for u in std::iter::once(&cfg.speed_url).chain(cfg.speed_urls_extra.iter()) {
+        match SpeedUrl::parse(u) {
+            Ok(x) => speed_urls.push(x),
+            Err(e) => warnings.push(format!("测速地址 {u} 无效：{e}")),
         }
-    };
+    }
+    if speed_urls.is_empty() {
+        warnings.push("没有可用的测速地址，本次不测速。".into());
+    }
+    if let Err(e) = crate::probe::set_bind(&cfg.bind) {
+        bail!("「强制直连」设置无效：{e}");
+    }
+    if !cfg.bind.is_empty() {
+        rep.info(format!("强制直连：探测连接绑定到 {}", cfg.bind));
+    }
     if cfg.domain.is_empty() {
         warnings.push(format!(
             "还没有填写你的自定义域名，暂用 {host} 做验证。少数 IP 对它可用、对你的域名不可用，请在页面顶部（或用 --domain）填上域名。"
@@ -248,11 +278,16 @@ pub async fn run(
     } else {
         format!("{host}:{port0}")
     };
-    if state.speed_url != cfg.speed_url {
+    let speed_key = std::iter::once(&cfg.speed_url)
+        .chain(cfg.speed_urls_extra.iter())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if state.speed_url != speed_key {
         for r in state.good.iter_mut() {
             (r.speed_mbps, r.speed_err, r.speed_at) = (None, None, 0);
         }
-        state.speed_url = cfg.speed_url.clone();
+        state.speed_url = speed_key;
     }
     if state.verify_host != probe_key {
         if !state.verify_host.is_empty() {
@@ -334,9 +369,26 @@ pub async fn run(
         let n = all_segs.len().div_ceil(cfg.rescan_parts);
         let start = state.cursor % all_segs.len();
         state.cursor = (start + n) % all_segs.len();
-        (0..n)
+        let mut v: Vec<Ipv4Net> = (0..n)
             .map(|i| all_segs[(start + i) % all_segs.len()])
-            .collect()
+            .collect();
+        // 指定了地区：已知落在这些机房的段每次都重测，而不是只靠轮转补扫
+        if !cfg.regions.is_empty() {
+            let have: HashSet<Ipv4Net> = v.iter().copied().collect();
+            v.extend(
+                all_segs
+                    .iter()
+                    .filter(|s| {
+                        !have.contains(s)
+                            && state.segs.get(&seg_key(s.network())).is_some_and(|x| {
+                                x.s == SEG_OK && !x.c.is_empty() && region_match(&cfg.regions, &x.c)
+                            })
+                    })
+                    .take(REGION_SEGS)
+                    .copied(),
+            );
+        }
+        v
     };
     for s in scan {
         let key = seg_key(s.network());
@@ -389,6 +441,7 @@ pub async fn run(
             enabled: true,
         },
         items: cfg.manual.iter().filter_map(|s| parse_item(s)).collect(),
+        ports: crate::sources::extract_ports(&cfg.manual.join("\n")),
         status: Default::default(),
     };
     let good_ips: HashSet<IpAddr> = state.good.iter().map(|r| r.ip).collect();
@@ -457,6 +510,11 @@ pub async fn run(
                         new_third += 1;
                     }
                     pool.add(*ip, kind, &f.source.name, None, off, false);
+                    if let (false, Some(p)) = (off, f.ports.get(ip)) {
+                        if *p != port0 {
+                            pool.cands.get_mut(ip).unwrap().port.get_or_insert(*p);
+                        }
+                    }
                 }
                 Item::Net(n) => {
                     if cat == Category::Domain {
@@ -550,6 +608,9 @@ pub async fn run(
                 }
             }
             c.unstable_seg |= r.unstable_seg;
+            if !off && r.port != port0 {
+                c.port.get_or_insert(r.port);
+            }
         }
     }
 
@@ -602,6 +663,12 @@ pub async fn run(
 
     // ── 2. TCP 握手：连通与延迟 ──
     let tcp_to = Duration::from_millis((cfg.max_latency_ms * 1.5).clamp(600.0, 2000.0) as u64);
+    let port_of: HashMap<IpAddr, u16> = pool
+        .cands
+        .iter()
+        .filter_map(|(ip, c)| c.port.map(|p| (*ip, p)))
+        .collect();
+    let pport = |ip: &IpAddr| port_of.get(ip).copied().unwrap_or(port0);
     let mut ips: Vec<IpAddr> = pool.cands.keys().copied().collect();
     ips.shuffle(&mut rand::thread_rng());
     let tcp = par(
@@ -609,31 +676,43 @@ pub async fn run(
         cfg.concurrency,
         rep,
         ("tcp", "连通与延迟"),
-        |ip| async move {
-            let addr = SocketAddr::new(ip, port0);
-            let a = tcp_ping(addr, tcp_to).await;
-            let b = tcp_ping(addr, tcp_to).await;
-            match (a, b) {
-                (Some(x), Some(y)) => Some((x.min(y), 0.0)),
-                (Some(x), None) | (None, Some(x)) => Some((x, 0.5)),
-                _ => None,
+        |ip| {
+            let addr = SocketAddr::new(ip, pport(&ip));
+            async move {
+                let a = tcp_ping(addr, tcp_to).await;
+                let b = tcp_ping(addr, tcp_to).await;
+                match (a, b) {
+                    (Some(x), Some(y)) => Some((x.min(y), 0.0)),
+                    (Some(x), None) | (None, Some(x)) => Some((x, 0.5)),
+                    _ => None,
+                }
             }
         },
         |r: &Option<(f64, f64)>| r.is_some(),
     )
     .await?;
     let mut lat: HashMap<IpAddr, (f64, f64)> = HashMap::new();
+    let mut too_low = 0usize;
     for (ip, r) in tcp {
         let c = &pool.cands[&ip];
         match r {
             Some(v) => {
-                if v.0 <= cfg.max_latency_ms {
+                if v.0 < cfg.min_latency_ms {
+                    too_low += 1;
+                } else if v.0 <= cfg.max_latency_ms {
                     lat.insert(ip, v);
                 }
             }
             None => {
                 if let Some(k) = &c.seg {
-                    state.segs.insert(k.clone(), Seg { s: SEG_DEAD, t });
+                    state.segs.insert(
+                        k.clone(),
+                        Seg {
+                            s: SEG_DEAD,
+                            t,
+                            c: String::new(),
+                        },
+                    );
                 }
             }
         }
@@ -642,10 +721,24 @@ pub async fn run(
         }
     }
     stats.tcp_ok = lat.len();
+    if too_low > 0 {
+        let w = format!(
+            "有 {too_low} 个候选的延迟低于下限 {} ms，已丢弃。如果你没有开代理，说明下限设得太高了。",
+            cfg.min_latency_ms
+        );
+        rep.warn(w.clone());
+        warnings.push(w);
+    }
     if lat.is_empty() {
         bail!(
-            "所有候选的 TCP {port0} 端口都不通（或延迟都超过上限 {} ms）",
-            cfg.max_latency_ms
+            "所有候选的 TCP {port0} 端口都不通，或延迟都不在 {}~{} ms 之间{}",
+            cfg.min_latency_ms,
+            cfg.max_latency_ms,
+            if cfg.bind.is_empty() {
+                ""
+            } else {
+                "。请确认「强制直连」填的网卡能上网"
+            }
         );
     }
 
@@ -656,8 +749,8 @@ pub async fn run(
     let verify = |ip: IpAddr, twice: bool| {
         let prober = prober.clone();
         let host = host.clone();
+        let addr = SocketAddr::new(ip, pport(&ip));
         async move {
-            let addr = SocketAddr::new(ip, port0);
             let r = prober.verify(addr, &host, vto).await?;
             if twice {
                 // 反代 IP：再验一次，证书和可用性都要稳定
@@ -684,7 +777,14 @@ pub async fn run(
         match r {
             Ok(tr) => {
                 if let Some(k) = &c.seg {
-                    state.segs.insert(k.clone(), Seg { s: SEG_OK, t });
+                    state.segs.insert(
+                        k.clone(),
+                        Seg {
+                            s: SEG_OK,
+                            t,
+                            c: tr.colo.clone(),
+                        },
+                    );
                 }
                 traces.insert(ip, tr);
             }
@@ -735,9 +835,16 @@ pub async fn run(
         }
         for (k, oks) in by_seg {
             if oks.len() >= 2 {
-                state.segs.insert(k.clone(), Seg { s: SEG_OK, t });
+                state.segs.insert(
+                    k.clone(),
+                    Seg {
+                        s: SEG_OK,
+                        t,
+                        c: oks[0].2.colo.clone(),
+                    },
+                );
                 for (ip, l, tr) in oks {
-                    if l <= cfg.max_latency_ms {
+                    if l <= cfg.max_latency_ms && l >= cfg.min_latency_ms {
                         pool.add(ip, Kind::Official, "官方段", Some(k.clone()), true, false);
                         pool.cands.get_mut(&ip).unwrap().unstable_seg = true;
                         lat.insert(ip, (l, 0.0));
@@ -745,10 +852,91 @@ pub async fn run(
                     }
                 }
             } else {
-                state.segs.insert(k, Seg { s: SEG_BLOCKED, t });
+                state.segs.insert(
+                    k,
+                    Seg {
+                        s: SEG_BLOCKED,
+                        t,
+                        c: String::new(),
+                    },
+                );
             }
         }
     }
+
+    // 好段深挖：延迟最低的若干个 /24 段整段测一遍
+    if cfg.dig_segs > 0 {
+        let mut best: HashMap<String, (f64, Ipv4Addr)> = HashMap::new();
+        for (ip, tr) in &traces {
+            let IpAddr::V4(a) = ip else { continue };
+            if !pool.cands[ip].official || !region_match(&cfg.regions, &tr.colo) {
+                continue;
+            }
+            let l = lat[ip].0;
+            let e = best.entry(seg_key(*a)).or_insert((l, *a));
+            if l < e.0 {
+                *e = (l, *a);
+            }
+        }
+        let mut segs: Vec<(String, (f64, Ipv4Addr))> = best.into_iter().collect();
+        segs.sort_by(|a, b| a.1 .0.total_cmp(&b.1 .0));
+        segs.truncate(cfg.dig_segs);
+        let hosts: Vec<(String, IpAddr)> = segs
+            .iter()
+            .filter_map(|(k, (_, a))| Some((k, Ipv4Net::new(*a, 24).ok()?.trunc())))
+            .flat_map(|(k, n)| n.hosts().map(move |h| (k.clone(), IpAddr::V4(h))))
+            .filter(|(_, ip)| !pool.cands.contains_key(ip))
+            .collect();
+        let res = par(
+            hosts,
+            vconc,
+            rep,
+            ("dig", "好段深挖"),
+            |(_, ip)| {
+                let v = verify(ip, false);
+                async move {
+                    let addr = SocketAddr::new(ip, port0);
+                    let a = tcp_ping(addr, tcp_to).await?;
+                    let b = tcp_ping(addr, tcp_to).await.unwrap_or(a);
+                    v.await.ok().map(|tr| (a.min(b), tr))
+                }
+            },
+            |r: &Option<(f64, Trace)>| r.is_some(),
+        )
+        .await?;
+        for ((k, ip), r) in res {
+            if let Some((l, tr)) = r {
+                if l <= cfg.max_latency_ms && l >= cfg.min_latency_ms {
+                    pool.add(ip, Kind::Official, "好段深挖", Some(k), true, false);
+                    lat.insert(ip, (l, 0.0));
+                    traces.insert(ip, tr);
+                }
+            }
+        }
+    }
+
+    // 机房分布：每个机房有多少可用 IP、最低延迟（不受「指定地区」影响，方便挑机房）
+    let mut colo_map: HashMap<&str, (usize, f64)> = HashMap::new();
+    for (ip, tr) in &traces {
+        if pool.cands[ip].only_domain {
+            continue;
+        }
+        let e = colo_map
+            .entry(tr.colo.as_str())
+            .or_insert((0, f64::INFINITY));
+        e.0 += 1;
+        e.1 = e.1.min(lat[ip].0);
+    }
+    let mut colos: Vec<ColoStat> = colo_map
+        .into_iter()
+        .map(|(c, (count, best_ms))| ColoStat {
+            colo: c.to_string(),
+            cc: colo_cc(c),
+            count,
+            best_ms,
+        })
+        .collect();
+    colos.sort_by(|a, b| a.best_ms.total_cmp(&b.best_ms));
 
     // 本机出口 IP：官方段 trace 里出现最多的 ip=。反代 IP 的 trace 会是别的地址
     let egress = |v6: bool| -> Option<String> {
@@ -761,9 +949,7 @@ pub async fn run(
         n.into_iter().max_by_key(|x| x.1).map(|x| x.0.to_string())
     };
     let (eg4, eg6) = (egress(false), egress(true));
-    let region_ok = |colo: &str, cc: &str| {
-        cfg.regions.is_empty() || cfg.regions.iter().any(|r| r == colo || r == cc)
-    };
+    let region_ok = |colo: &str, _cc: &str| region_match(&cfg.regions, colo);
 
     let mut rows: Vec<Row> = vec![];
     for (ip, tr) in &traces {
@@ -793,7 +979,7 @@ pub async fn run(
         rows.push(Row {
             address: ip.to_string(),
             ip: *ip,
-            port: port0,
+            port: pport(ip),
             kind: if proxy && c.kind != Kind::Manual {
                 Kind::Proxy
             } else if !proxy && c.kind == Kind::Proxy {
@@ -817,6 +1003,9 @@ pub async fn run(
             unstable_seg: c.unstable_seg,
             resolved: 0,
             resolved_ok: 0,
+            jitter_ms: 0.0,
+            http_ms: Some(tr.ms),
+            extra: false,
             note: String::new(),
         });
     }
@@ -862,6 +1051,9 @@ pub async fn run(
             unstable_seg: false,
             resolved: d.ips.len(),
             resolved_ok: ok.len(),
+            jitter_ms: 0.0,
+            http_ms: Some(best.1.ms),
+            extra: false,
             note: String::new(),
         });
     }
@@ -889,6 +1081,12 @@ pub async fn run(
     } else {
         usize::MAX
     };
+    // 深挖打开时同段要能多留几个，否则挖出来的都会被这个上限挡掉
+    let seg_cap = match (cfg.per_seg, cfg.dig_segs) {
+        (0, _) => usize::MAX,
+        (n, 0) => n,
+        (n, _) => n.max(10),
+    };
     let mut per_cc: HashMap<String, usize> = HashMap::new();
     let mut per_seg: HashMap<String, usize> = HashMap::new();
     let mut finals: Vec<Row> = vec![];
@@ -896,7 +1094,7 @@ pub async fn run(
     for r in rows {
         let a = per_cc.entry(r.cc.clone()).or_default();
         let b = per_seg.entry(seg_of(r.ip)).or_default();
-        if finals.len() < n_final && *a < cap && *b < 2 {
+        if finals.len() < n_final && *a < cap && *b < seg_cap {
             *a += 1;
             *b += 1;
             finals.push(r);
@@ -917,7 +1115,7 @@ pub async fn run(
     if cfg.ports.len() > 1 {
         let assign: Vec<(usize, u16)> = (0..finals.len())
             .map(|i| (i, cfg.ports[i % cfg.ports.len()]))
-            .filter(|x| x.1 != port0)
+            .filter(|x| x.1 != port0 && finals[x.0].port == port0)
             .collect();
         let res = par(
             assign
@@ -983,7 +1181,14 @@ pub async fn run(
     for (i, r) in finals.iter_mut().enumerate() {
         r.loss = 1.0 - succ[i].len() as f64 / pings;
         if !succ[i].is_empty() {
-            r.latency_ms = succ[i].iter().sum::<f64>() / succ[i].len() as f64;
+            let n = succ[i].len() as f64;
+            r.latency_ms = succ[i].iter().sum::<f64>() / n;
+            r.jitter_ms = (succ[i]
+                .iter()
+                .map(|x| (x - r.latency_ms).powi(2))
+                .sum::<f64>()
+                / n)
+                .sqrt();
         }
         r.stable = round_ok[i] == rounds;
         if !r.stable {
@@ -995,6 +1200,9 @@ pub async fn run(
         } else if r.latency_ms > cfg.max_latency_ms {
             r.stable = false;
             r.note = "延迟超限".into();
+        } else if r.latency_ms < cfg.min_latency_ms {
+            r.stable = false;
+            r.note = "延迟低于下限（可能被代理劫持）".into();
         }
     }
 
@@ -1039,14 +1247,17 @@ pub async fn run(
     }
 
     // ── 6. 下载测速（只测前 N 名） ──
-    if let Some(url) = &speed_url {
+    if !speed_urls.is_empty() {
         let need_speed = cfg.min_speed_mbps > 0.0;
         let mut speed_broken = false;
         let fresh =
             |r: &Row| r.speed_mbps.is_some() && t.saturating_sub(r.speed_at) < SPEED_FRESH_SECS;
         let mut idx: Vec<usize> = (0..finals.len())
             .filter(|i| {
-                finals[*i].stable && (need_speed || *i < cfg.speed_count.min(n_ip) || *i >= n_ip)
+                finals[*i].stable
+                    && (need_speed
+                        || *i < cfg.speed_count.min(n_ip)
+                        || (*i >= n_ip && *i < n_ip + cfg.domain_count))
             })
             .collect();
         if need_speed {
@@ -1063,53 +1274,119 @@ pub async fn run(
         } else {
             cfg.speed_secs.min(2.0)
         };
+        // 非加密端口的地址改用 443 测速（测的是这个 IP 的线路，测速地址只有 https）
+        let saddr = |r: &Row| SocketAddr::new(r.ip, if is_plain(r.port) { 443 } else { r.port });
+
+        // 预检：每个测速地址用几个不同的决赛地址试一下，都不通才算这个测速地址不可用
+        if speed_urls.len() > 1 && !idx.is_empty() {
+            let addrs: Vec<SocketAddr> = finals
+                .iter()
+                .filter(|r| r.stable && !r.proxy)
+                .take(3)
+                .map(saddr)
+                .collect();
+            let checks = futures::future::join_all(speed_urls.iter().map(|u| {
+                let (prober, addrs) = (prober.clone(), addrs.clone());
+                async move {
+                    let mut err = String::new();
+                    for a in addrs {
+                        match prober.speed(a, u, 0.4).await {
+                            Ok(_) => return Ok(()),
+                            Err(e) => err = e,
+                        }
+                    }
+                    Err(err)
+                }
+            }))
+            .await;
+            let mut okv = vec![];
+            let mut bad = vec![];
+            for (u, r) in speed_urls.iter().zip(checks) {
+                match r {
+                    Ok(()) => okv.push(u.clone()),
+                    Err(e) => bad.push(format!("{}（{e}）", u.host)),
+                }
+            }
+            if !bad.is_empty() && !addrs.is_empty() {
+                rep.info(format!(
+                    "测速地址预检：{} 个可用，不可用：{}",
+                    okv.len(),
+                    bad.join("、")
+                ));
+            }
+            if !okv.is_empty() {
+                speed_urls = okv;
+            }
+        }
+
         let total = idx.len();
-        let (mut done, mut okn, mut http_fail) = (0usize, 0usize, 0usize);
+        let (mut done, mut okn, mut cur) = (0usize, 0usize, 0usize);
+        // 当前测速地址连续在几个不同的 IP 上返回了 HTTP 错误
+        let mut fails: HashSet<usize> = HashSet::new();
+        let mut retried: HashSet<usize> = HashSet::new();
         rep.stage("speed", "下载测速", 0, total, 0, total == 0);
         let conc = if full { 1 } else { 2 };
-        let jobs: Vec<(usize, SocketAddr)> = idx
-            .into_iter()
-            .map(|i| (i, SocketAddr::new(finals[i].ip, finals[i].port)))
-            .collect();
-        let mut st = stream::iter(jobs.into_iter().map(|(i, addr)| {
-            let (prober, url) = (prober.clone(), url.clone());
-            async move { (i, prober.speed(addr, &url, secs).await) }
-        }))
-        .buffer_unordered(conc);
-        while let Some((i, r)) = st.next().await {
+        let mut queue: std::collections::VecDeque<(usize, SocketAddr)> =
+            idx.into_iter().map(|i| (i, saddr(&finals[i]))).collect();
+        while !queue.is_empty() {
+            let batch: Vec<(usize, SocketAddr)> =
+                (0..conc).filter_map(|_| queue.pop_front()).collect();
+            let url = speed_urls[cur].clone();
+            let res = futures::future::join_all(batch.into_iter().map(|(i, addr)| {
+                let (prober, url) = (prober.clone(), url.clone());
+                async move { (i, addr, prober.speed(addr, &url, secs).await) }
+            }))
+            .await;
             if rep.cancelled() {
                 bail!("已取消");
             }
-            done += 1;
-            match r {
-                Ok(v) => {
-                    okn += 1;
-                    finals[i].speed_mbps = Some(v);
-                    finals[i].speed_at = t;
-                    finals[i].speed_err = None;
-                }
-                Err(e) => {
-                    if e.starts_with("测速地址返回") {
-                        http_fail += 1;
+            let has_next = cur + 1 < speed_urls.len();
+            let mut last_err = String::new();
+            for (i, addr, r) in res {
+                match r {
+                    Ok(v) => {
+                        okn += 1;
+                        fails.clear();
+                        finals[i].speed_mbps = Some(v);
+                        finals[i].speed_at = t;
+                        finals[i].speed_err = None;
                     }
-                    finals[i].speed_mbps = None;
-                    finals[i].speed_err = Some(e);
+                    Err(e) => {
+                        if e.starts_with("测速地址返回") {
+                            fails.insert(i);
+                            last_err = e.clone();
+                            // 可能是测速地址的问题而不是这个 IP 的问题：排到队尾再测一次
+                            if retried.insert(i) {
+                                queue.push_back((i, addr));
+                                continue;
+                            }
+                        }
+                        finals[i].speed_mbps = None;
+                        finals[i].speed_err = Some(e);
+                    }
                 }
+                done += 1;
             }
             rep.stage("speed", "下载测速", done, total, okn, done == total);
-            if okn == 0 && http_fail >= 3 {
+            if fails.len() >= 2 && has_next {
+                cur += 1;
+                fails.clear();
+                retried.clear();
+                rep.info(format!(
+                    "测速地址 {} 不可用（{last_err}），改用 {}",
+                    url.host, speed_urls[cur].host
+                ));
+            } else if fails.len() >= 3 && !has_next {
                 let w = format!(
-                    "测速地址不可用（{}），已停止测速，本次按延迟和丢包排序。可稍后再试，或在参数里换一个测速地址。",
-                    finals[i].speed_err.clone().unwrap_or_default()
+                    "测速地址都不可用（{last_err}），已停止测速，没测到的地址按延迟和丢包排序。可稍后再试，或在参数里换一个测速地址。"
                 );
                 rep.warn(w.clone());
                 warnings.push(w);
-                rep.stage("speed", "下载测速（已停止）", done, total, 0, true);
-                speed_broken = true;
+                rep.stage("speed", "下载测速（已停止）", done, total, okn, true);
+                speed_broken = okn == 0;
                 break;
             }
         }
-        drop(st);
         stats.speed_tested = done;
         // 别的地址都能测速、唯独它被拒绝或中断：这个地址多半只是「看起来可用」
         if okn * 2 >= done && okn > 0 {
@@ -1147,15 +1424,29 @@ pub async fn run(
         .iter()
         .filter_map(|r| r.speed_mbps)
         .fold(0.0, f64::max);
+    let mut speeds: Vec<f64> = finals.iter().filter_map(|r| r.speed_mbps).collect();
+    speeds.sort_by(|a, b| a.total_cmp(b));
+    let typical_speed = speeds.get(speeds.len() / 2).copied().unwrap_or(0.0);
     for r in finals.iter_mut() {
         r.streak = if r.stable { r.streak + 1 } else { 0 };
-        r.score = score(r, &cfg, max_speed);
+        r.score = score(r, &cfg, max_speed, typical_speed);
         r.label = make_label(r, &cfg);
     }
     finals.sort_by(|a, b| b.stable.cmp(&a.stable).then(b.score.total_cmp(&a.score)));
 
     // ── 8. 存档 ──
     let mut good: Vec<Row> = finals.iter().filter(|r| r.stable).cloned().collect();
+    let extras: Vec<Row> = rest
+        .iter()
+        .take(EXTRA_ROWS)
+        .cloned()
+        .map(|mut r| {
+            r.extra = true;
+            r.note = "可用，延迟排名靠后没进决赛".into();
+            r.label = make_label(&r, &cfg);
+            r
+        })
+        .collect();
     for mut r in rest
         .into_iter()
         .take(cfg.quick_top.saturating_sub(good.len()))
@@ -1170,6 +1461,27 @@ pub async fn run(
     }
     state.prune(cfg.dead_recheck_days.max(1) * 2);
     let stable_n = finals.iter().filter(|r| r.stable).count();
+    let picked = crate::output::select(&finals, &cfg);
+    if !picked.is_empty() {
+        let n = picked.len() as f64;
+        let sp: Vec<f64> = picked.iter().filter_map(|r| r.speed_mbps).collect();
+        state.runs.push(RunPoint {
+            t,
+            mode: mode.into(),
+            stable: stable_n,
+            avg_ms: picked.iter().map(|r| r.latency_ms).sum::<f64>() / n,
+            best_ms: picked
+                .iter()
+                .map(|r| r.latency_ms)
+                .fold(f64::INFINITY, f64::min),
+            avg_speed: (!sp.is_empty()).then(|| sp.iter().sum::<f64>() / sp.len() as f64),
+            secs: t0.elapsed().as_secs_f64(),
+        });
+        let extra = state.runs.len().saturating_sub(RUN_POINTS);
+        state.runs.drain(..extra);
+    }
+    // 可用但没进决赛的地址也带上（没做复测和测速），方便在结果表里查看
+    finals.extend(extras);
     let result = RunResult {
         started,
         secs: t0.elapsed().as_secs_f64(),
@@ -1180,6 +1492,7 @@ pub async fn run(
         stats,
         rows: finals,
         sources: fetched.iter().map(|f| f.status.clone()).collect(),
+        colos,
     };
     state.last = Some(result.clone());
     state.save(dir)?;
@@ -1190,20 +1503,44 @@ pub async fn run(
     Ok(result)
 }
 
-/// 综合评分（0~100+）：速度 45%、延迟 35%、丢包 20%；没有任何测速数据时只按延迟和丢包。
-/// 连续多次达标加分，不稳定段扣分。
-pub fn score(r: &Row, cfg: &Config, max_speed: f64) -> f64 {
-    let lat = (1.0 - r.latency_ms / cfg.max_latency_ms).clamp(0.0, 1.0);
-    let loss = (1.0 - r.loss / cfg.max_loss.max(0.01)).clamp(0.0, 1.0);
-    let base = if max_speed > 0.0 {
-        let sp = r
-            .speed_mbps
-            .map(|v| (v / max_speed).clamp(0.0, 1.0))
-            .unwrap_or(0.0);
-        45.0 * sp + 35.0 * lat + 20.0 * loss
+/// 综合评分（0~100+）：速度、延迟、丢包、抖动、首字节延迟按权重加权，缺哪项就按其余项折算。
+/// 测速失败记 0 分；没轮到测速的按已测地址的中位速度算，不占便宜也不吃亏。连续多次达标加分，不稳定段扣分。
+pub fn score(r: &Row, cfg: &Config, max_speed: f64, typical_speed: f64) -> f64 {
+    let unit = |x: f64| x.clamp(0.0, 1.0);
+    let speed = if max_speed <= 0.0 {
+        None
+    } else if let Some(v) = r.speed_mbps {
+        Some(unit(v / max_speed))
+    } else if r.speed_err.is_some() {
+        Some(0.0)
     } else {
-        65.0 * lat + 35.0 * loss
+        Some(unit(typical_speed / max_speed))
     };
+    let parts = [
+        (cfg.w_speed, speed),
+        (
+            cfg.w_latency,
+            Some(unit(1.0 - r.latency_ms / cfg.max_latency_ms)),
+        ),
+        (
+            cfg.w_loss,
+            Some(unit(1.0 - r.loss / cfg.max_loss.max(0.01))),
+        ),
+        (cfg.w_jitter, Some(unit(1.0 - r.jitter_ms / JITTER_BAD_MS))),
+        (
+            cfg.w_http,
+            r.http_ms
+                .map(|v| unit(1.0 - v / (cfg.max_latency_ms * HTTP_FACTOR))),
+        ),
+    ];
+    let (mut sum, mut wsum) = (0.0, 0.0);
+    for (w, v) in parts {
+        if let Some(v) = v {
+            sum += w * v;
+            wsum += w;
+        }
+    }
+    let base = if wsum > 0.0 { 100.0 * sum / wsum } else { 0.0 };
     base + (r.streak.min(5) as f64) * 2.0 - if r.unstable_seg { 5.0 } else { 0.0 }
 }
 
@@ -1237,13 +1574,36 @@ mod tests {
             r
         };
         assert!(
-            score(&mk(50.0, 0.0, Some(10.0)), &cfg, 10.0)
-                > score(&mk(200.0, 0.0, Some(10.0)), &cfg, 10.0)
+            score(&mk(50.0, 0.0, Some(10.0)), &cfg, 10.0, 5.0)
+                > score(&mk(200.0, 0.0, Some(10.0)), &cfg, 10.0, 5.0)
         );
         assert!(
-            score(&mk(50.0, 0.0, Some(10.0)), &cfg, 10.0)
-                > score(&mk(50.0, 0.0, Some(2.0)), &cfg, 10.0)
+            score(&mk(50.0, 0.0, Some(10.0)), &cfg, 10.0, 5.0)
+                > score(&mk(50.0, 0.0, Some(2.0)), &cfg, 10.0, 5.0)
         );
-        assert!(score(&mk(50.0, 0.0, None), &cfg, 0.0) > score(&mk(50.0, 0.2, None), &cfg, 0.0));
+        assert!(
+            score(&mk(50.0, 0.0, None), &cfg, 0.0, 5.0)
+                > score(&mk(50.0, 0.2, None), &cfg, 0.0, 5.0)
+        );
+        // 没轮到测速的不因此垫底；测速失败的记 0 分
+        let untested = mk(50.0, 0.0, None);
+        let mut failed = mk(50.0, 0.0, None);
+        failed.speed_err = Some("x".into());
+        assert!(
+            score(&untested, &cfg, 10.0, 5.0) > score(&mk(50.0, 0.0, Some(2.0)), &cfg, 10.0, 5.0)
+        );
+        assert!(score(&untested, &cfg, 10.0, 5.0) > score(&failed, &cfg, 10.0, 5.0));
+        // 抖动大的扣分
+        let mut shaky = mk(50.0, 0.0, None);
+        shaky.jitter_ms = 40.0;
+        assert!(score(&untested, &cfg, 0.0, 5.0) > score(&shaky, &cfg, 0.0, 5.0));
+    }
+
+    #[test]
+    fn regions() {
+        assert!(region_match(&[], "SJC"));
+        assert!(region_match(&["US".to_string()], "SJC"));
+        assert!(region_match(&["SJC".to_string()], "SJC"));
+        assert!(!region_match(&["HK".to_string()], "SJC"));
     }
 }

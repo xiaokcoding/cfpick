@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_SOURCES: &str = include_str!("../assets/sources.default.toml");
+pub const SCHEMA: u32 = 2;
 pub const FALLBACK_DOMAIN: &str = "speed.cloudflare.com";
 
 /// 所有可调参数，都有默认值，不调也能用。
@@ -17,6 +18,8 @@ pub struct Config {
     pub concurrency: usize,
     /// 延迟上限（毫秒）。
     pub max_latency_ms: f64,
+    /// 延迟下限（毫秒），低于它的当作被代理劫持的假延迟丢弃；0 表示不限。
+    pub min_latency_ms: f64,
     /// 丢包上限（0~1）。
     pub max_loss: f64,
     /// 速度下限（MB/s），0 表示不限。
@@ -27,12 +30,26 @@ pub struct Config {
     pub speed_count: usize,
     /// 测速地址。
     pub speed_url: String,
+    /// 备用测速地址：主地址被限流或不可用时依次改用。
+    pub speed_urls_extra: Vec<String>,
     /// 单个地址测速时长（秒）。
     pub speed_secs: f64,
     /// 输出总条数。
     pub total: usize,
     /// 每个地区保留几条，0 表示不限。
     pub per_region: usize,
+    /// 同一个 /24 段最多保留几个 IP，0 表示不限。
+    pub per_seg: usize,
+    /// 好段深挖：把延迟最低的 N 个 /24 段整段扫一遍，0 表示关闭。
+    pub dig_segs: usize,
+    /// 评分权重：速度、延迟、丢包、抖动、首字节延迟。
+    pub w_speed: f64,
+    pub w_latency: f64,
+    pub w_loss: f64,
+    pub w_jitter: f64,
+    pub w_http: f64,
+    /// 强制直连：探测连接绑定到这个本机 IP 或网卡名（网卡名仅 Linux），绕开 TUN 代理；留空不绑定。
+    pub bind: String,
     /// 输出里最多保留几个优选域名。
     pub domain_count: usize,
     /// 输出里最多保留几个反代 IP。
@@ -59,6 +76,8 @@ pub struct Config {
     pub fetch_proxy: String,
     /// 网页界面监听地址。
     pub listen: String,
+    /// 配置文件版本，升级时用来判断要不要迁移旧默认值。
+    pub schema: u32,
 }
 
 impl Default for Config {
@@ -68,15 +87,28 @@ impl Default for Config {
             ports: vec![443],
             concurrency: 200,
             max_latency_ms: 500.0,
+            min_latency_ms: 0.0,
             max_loss: 0.25,
             min_speed_mbps: 0.0,
             regions: vec![],
             speed_count: 20,
             speed_url: "https://speed.cloudflare.com/__down?bytes=25000000".into(),
+            speed_urls_extra: vec![
+                "https://cloudflaremirrors.com/archlinux/iso/latest/archlinux-x86_64.iso".into(),
+                "https://download.parallels.com/desktop/v17/17.1.1-51537/ParallelsDesktop-17.1.1-51537.dmg".into(),
+            ],
             speed_secs: 4.0,
-            total: 20,
-            per_region: 5,
-            domain_count: 3,
+            total: 50,
+            per_region: 0,
+            per_seg: 2,
+            dig_segs: 0,
+            w_speed: 45.0,
+            w_latency: 25.0,
+            w_loss: 15.0,
+            w_jitter: 5.0,
+            w_http: 10.0,
+            bind: String::new(),
+            domain_count: 10,
             proxy_count: 5,
             ipv6: false,
             proxy: true,
@@ -89,6 +121,7 @@ impl Default for Config {
             manual: vec![],
             fetch_proxy: String::new(),
             listen: "127.0.0.1:8787".into(),
+            schema: SCHEMA,
         }
     }
 }
@@ -106,6 +139,29 @@ impl Config {
         if self.max_latency_ms <= 0.0 {
             self.max_latency_ms = 500.0;
         }
+        self.min_latency_ms = self.min_latency_ms.max(0.0);
+        self.dig_segs = self.dig_segs.min(200);
+        self.bind = self.bind.trim().to_string();
+        for w in [
+            &mut self.w_speed,
+            &mut self.w_latency,
+            &mut self.w_loss,
+            &mut self.w_jitter,
+            &mut self.w_http,
+        ] {
+            if !w.is_finite() || *w < 0.0 {
+                *w = 0.0;
+            }
+        }
+        if self.w_latency + self.w_loss + self.w_jitter + self.w_http <= 0.0 {
+            self.w_latency = 1.0;
+        }
+        self.speed_urls_extra = self
+            .speed_urls_extra
+            .iter()
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty() && *u != self.speed_url.trim())
+            .collect();
         self.speed_secs = self.speed_secs.clamp(1.0, 30.0);
         self.confirm_rounds = self.confirm_rounds.clamp(1, 10);
         self.rescan_parts = self.rescan_parts.max(1);
@@ -241,8 +297,29 @@ impl DataDir {
         let p = self.config_path();
         let mut c = if p.exists() {
             let s = std::fs::read_to_string(&p)?;
-            toml::from_str::<Config>(&s)
-                .with_context(|| format!("配置文件格式错误：{}", p.display()))?
+            let mut c = toml::from_str::<Config>(&s)
+                .with_context(|| format!("配置文件格式错误：{}", p.display()))?;
+            // 旧版没有 schema 字段：把仍是旧默认值的输出配额换成新默认值，并补上新增的内置来源
+            let old = s
+                .parse::<toml::Table>()
+                .map(|t| !t.contains_key("schema"))
+                .unwrap_or(false);
+            if old {
+                let d = Config::default();
+                if c.total == 20 {
+                    c.total = d.total;
+                }
+                if c.per_region == 5 {
+                    c.per_region = d.per_region;
+                }
+                if c.domain_count == 3 {
+                    c.domain_count = d.domain_count;
+                }
+                c.schema = SCHEMA;
+                self.merge_new_default_sources()?;
+                self.save_config(&c)?;
+            }
+            c
         } else {
             let c = Config::default();
             self.save_config(&c)?;
@@ -264,6 +341,28 @@ impl DataDir {
         let f: SourceFile =
             toml::from_str(&s).with_context(|| format!("来源文件格式错误：{}", p.display()))?;
         Ok(f.source)
+    }
+    /// 升级后把新增的内置来源补进用户的来源文件（已有的、改过的都不动）。
+    fn merge_new_default_sources(&self) -> Result<()> {
+        if !self.sources_path().exists() {
+            return Ok(());
+        }
+        let mut mine = self.load_sources()?;
+        let before = mine.len();
+        for d in default_sources() {
+            let dup = mine.iter().any(|m| {
+                m.name == d.name
+                    || (!d.url.is_empty() && m.url == d.url)
+                    || (!d.items.is_empty() && m.items == d.items)
+            });
+            if !dup {
+                mine.push(d);
+            }
+        }
+        if mine.len() != before {
+            self.save_sources(&mine)?;
+        }
+        Ok(())
     }
     pub fn save_sources(&self, list: &[Source]) -> Result<()> {
         let f = SourceFile {
@@ -310,7 +409,7 @@ mod tests {
         let s = default_sources();
         assert!(s.len() > 40);
         assert!(s.iter().any(|x| x.category == Category::Official));
-        assert!(s.iter().any(|x| x.label == "乌克兰官方"));
+        assert!(s.iter().any(|x| x.label == "乌克兰外交部"));
         let mut names: Vec<_> = s.iter().map(|x| x.name.clone()).collect();
         names.sort();
         names.dedup();
@@ -330,6 +429,6 @@ mod tests {
         let s = toml::to_string_pretty(&c).unwrap();
         assert_eq!(toml::from_str::<Config>(&s).unwrap(), c);
         let partial: Config = toml::from_str("domain = \"x.com\"\nports = [443, 2053]").unwrap();
-        assert_eq!(partial.total, 20);
+        assert_eq!(partial.total, 50);
     }
 }

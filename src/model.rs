@@ -72,6 +72,15 @@ pub struct Row {
     pub resolved: usize,
     #[serde(default)]
     pub resolved_ok: usize,
+    /// 决赛复测里各次握手延迟的标准差（毫秒）。
+    #[serde(default)]
+    pub jitter_ms: f64,
+    /// TLS 握手 + HTTP 首字节的耗时（毫秒）。
+    #[serde(default)]
+    pub http_ms: Option<f64>,
+    /// 通过了可用性验证，但延迟排名靠后没进决赛（没做复测和测速）。
+    #[serde(default)]
+    pub extra: bool,
     /// 未达标原因（达标时为空）。
     #[serde(default)]
     pub note: String,
@@ -134,6 +143,31 @@ pub struct RunResult {
     /// 全部达标的决赛行，按综合评分排序。
     pub rows: Vec<Row>,
     pub sources: Vec<SourceStatus>,
+    /// 各机房的可用 IP 数和最低延迟（不受「指定地区」影响）。
+    #[serde(default)]
+    pub colos: Vec<ColoStat>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ColoStat {
+    pub colo: String,
+    pub cc: String,
+    pub count: usize,
+    pub best_ms: f64,
+}
+
+/// 走势图上的一个点：一次运行的概况。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RunPoint {
+    pub t: u64,
+    pub mode: String,
+    pub stable: usize,
+    /// 入选地址的平均延迟、最低延迟（毫秒）。
+    pub avg_ms: f64,
+    pub best_ms: f64,
+    /// 入选地址里有测速结果的平均速度（MB/s）。
+    pub avg_speed: Option<f64>,
+    pub secs: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]

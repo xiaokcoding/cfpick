@@ -45,6 +45,9 @@ pub const SEG_BLOCKED: u8 = 3;
 pub struct Seg {
     pub s: u8,
     pub t: u64,
+    /// 可用时所在机房，用于「指定地区」时只补扫相关的段。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub c: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -72,6 +75,9 @@ pub struct NetState {
     pub seen: HashMap<String, u64>,
     #[serde(default)]
     pub last: Option<RunResult>,
+    /// 每次运行的概况，画走势图用。
+    #[serde(default)]
+    pub runs: Vec<crate::model::RunPoint>,
 }
 
 impl NetState {

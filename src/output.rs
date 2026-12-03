@@ -29,7 +29,8 @@ pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
         .iter()
         .copied()
         .filter(|r| r.kind == Kind::Domain)
-        .take(domain_count.min(total))
+        // 域名最多占一半名额，条数很少时也不会把 IP 挤光
+        .take(domain_count.min(total / 2))
         .collect();
     let mut per: HashMap<&str, usize> = HashMap::new();
     let mut out: Vec<Row> = vec![];
@@ -68,7 +69,7 @@ pub fn format_list(rows: &[Row]) -> String {
 
 pub fn format_csv(rows: &[Row]) -> String {
     let mut out =
-        String::from("地址,端口,标注,类型,机房,地区,延迟ms,丢包,速度MB/s,连续达标,来源\n");
+        String::from("地址,端口,标注,类型,机房,地区,延迟ms,丢包,抖动ms,首字节ms,速度MB/s,评分,连续达标,来源,备注\n");
     let q = |s: &str| {
         if s.contains([',', '"', '\n', '\r']) {
             format!("\"{}\"", s.replace('"', "\"\""))
@@ -78,7 +79,7 @@ pub fn format_csv(rows: &[Row]) -> String {
     };
     for r in rows {
         out.push_str(&format!(
-            "{},{},{},{},{},{},{:.0},{:.0}%,{},{},{}\n",
+            "{},{},{},{},{},{},{:.0},{:.0}%,{:.1},{},{},{:.0},{},{},{}\n",
             q(&r.address),
             r.port,
             q(&r.label),
@@ -87,9 +88,13 @@ pub fn format_csv(rows: &[Row]) -> String {
             r.cc,
             r.latency_ms,
             r.loss * 100.0,
+            r.jitter_ms,
+            r.http_ms.map(|v| format!("{v:.0}")).unwrap_or_default(),
             r.speed_mbps.map(|v| format!("{v:.1}")).unwrap_or_default(),
+            r.score,
             r.streak,
-            q(&r.sources.join("/"))
+            q(&r.sources.join("/")),
+            q(&r.note)
         ));
     }
     out
@@ -121,6 +126,9 @@ mod tests {
             unstable_seg: false,
             resolved: 0,
             resolved_ok: 0,
+            jitter_ms: 0.0,
+            http_ms: None,
+            extra: false,
             note: String::new(),
         }
     }

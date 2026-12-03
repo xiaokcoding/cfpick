@@ -2,13 +2,78 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::net::{TcpSocket, TcpStream};
 use tokio::time::timeout;
-use tokio_rustls::client::TlsStream;
 use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
 use tokio_rustls::TlsConnector;
+
+/// Cloudflare 的非加密（HTTP）端口。其余端口一律按 TLS 处理。
+pub const PLAIN_PORTS: [u16; 7] = [80, 8080, 8880, 2052, 2082, 2086, 2095];
+
+pub fn is_plain(port: u16) -> bool {
+    PLAIN_PORTS.contains(&port)
+}
+
+pub trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
+
+#[derive(Debug, Clone)]
+enum Bind {
+    Addr(std::net::IpAddr),
+    #[cfg_attr(not(any(target_os = "linux", target_os = "android")), allow(dead_code))]
+    Dev(String),
+}
+
+static BIND: std::sync::RwLock<Option<Bind>> = std::sync::RwLock::new(None);
+
+/// 强制直连：之后所有探测连接都从这个本机 IP / 网卡发出。空串取消绑定。
+pub fn set_bind(s: &str) -> Result<(), String> {
+    let s = s.trim();
+    let b = if s.is_empty() {
+        None
+    } else if let Ok(ip) = s.parse::<std::net::IpAddr>() {
+        if std::net::TcpListener::bind((ip, 0)).is_err() {
+            return Err(format!("{ip} 不是本机网卡上的地址"));
+        }
+        Some(Bind::Addr(ip))
+    } else if cfg!(any(target_os = "linux", target_os = "android")) {
+        if !std::path::Path::new("/sys/class/net").join(s).exists() {
+            return Err(format!("找不到网卡 {s}"));
+        }
+        Some(Bind::Dev(s.to_string()))
+    } else {
+        return Err("这个系统上「强制直连」请填本机物理网卡的 IP 地址（不是网卡名）".into());
+    };
+    *BIND.write().unwrap() = b;
+    Ok(())
+}
+
+async fn dial(addr: SocketAddr) -> std::io::Result<TcpStream> {
+    let b = BIND.read().unwrap().clone();
+    let Some(b) = b else {
+        return TcpStream::connect(addr).await;
+    };
+    let sock = if addr.is_ipv4() {
+        TcpSocket::new_v4()?
+    } else {
+        TcpSocket::new_v6()?
+    };
+    match b {
+        Bind::Addr(ip) => {
+            if ip.is_ipv4() == addr.is_ipv4() {
+                sock.bind(SocketAddr::new(ip, 0))?;
+            }
+        }
+        Bind::Dev(_d) => {
+            #[cfg(any(target_os = "linux", target_os = "android"))]
+            sock.bind_device(Some(_d.as_bytes()))?;
+        }
+    }
+    sock.connect(addr).await
+}
 
 const UA: &str = "Mozilla/5.0 (cfpick)";
 
@@ -75,19 +140,22 @@ impl Prober {
         }
     }
 
-    /// TCP + TLS 握手。证书必须对 `host` 有效，否则失败。
+    /// TCP + TLS 握手（非加密端口只做 TCP）。证书必须对 `host` 有效，否则失败。
     async fn connect(
         &self,
         addr: SocketAddr,
         host: &str,
         to: Duration,
-    ) -> Result<TlsStream<TcpStream>, String> {
+    ) -> Result<Box<dyn Stream>, String> {
         let name = ServerName::try_from(host.to_string()).map_err(|_| "域名无效".to_string())?;
-        let tcp = timeout(to, TcpStream::connect(addr))
+        let tcp = timeout(to, dial(addr))
             .await
             .map_err(|_| "TCP 超时".to_string())?
             .map_err(|e| format!("TCP 失败: {}", e.kind()))?;
         let _ = tcp.set_nodelay(true);
+        if is_plain(addr.port()) {
+            return Ok(Box::new(tcp));
+        }
         timeout(to, self.tls.connect(name, tcp))
             .await
             .map_err(|_| "TLS 超时".to_string())?
@@ -99,6 +167,7 @@ impl Prober {
                     format!("TLS 失败: {}", s.chars().take(60).collect::<String>())
                 }
             })
+            .map(|s| Box::new(s) as Box<dyn Stream>)
     }
 
     /// 用指定域名请求 /cdn-cgi/trace：返回 200 且带机房才算可用。
@@ -235,7 +304,7 @@ impl Prober {
 /// TCP 握手延迟（毫秒）；失败返回 None。
 pub async fn tcp_ping(addr: SocketAddr, to: Duration) -> Option<f64> {
     let t = Instant::now();
-    match timeout(to, TcpStream::connect(addr)).await {
+    match timeout(to, dial(addr)).await {
         Ok(Ok(_s)) => Some(t.elapsed().as_secs_f64() * 1000.0),
         _ => None,
     }
