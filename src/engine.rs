@@ -1275,6 +1275,19 @@ pub async fn run(
                         || (*i >= n_ip && *i < n_ip + cfg.domain_count))
             })
             .collect();
+        // 只验证过非加密端口的反代 IP：借 443 测速是「能测就测」，单独放到最后，
+        // 不占名额，成败也不参与对测速地址和其他地址的判断
+        let is_optional = |r: &Row| r.proxy && is_plain(r.port);
+        let mut optional: Vec<usize> = idx
+            .iter()
+            .copied()
+            .filter(|i| is_optional(&finals[*i]) && !fresh(&finals[*i]))
+            .collect();
+        optional.sort_by_key(|i| finals[*i].speed_at);
+        if !full {
+            optional.truncate(QUICK_SPEED_TESTS);
+        }
+        idx.retain(|i| !is_optional(&finals[*i]));
         if need_speed {
             // 设了速度下限：每个决赛地址都要有 24 小时内的测速结果
             idx.retain(|i| !fresh(&finals[*i]));
@@ -1390,12 +1403,7 @@ pub async fn run(
                             continue;
                         }
                         finals[i].speed_mbps = None;
-                        // 非加密端口上的反代 IP 是借 443 测速的，它不开 443 不说明这个地址有问题
-                        finals[i].speed_err = if finals[i].proxy && is_plain(finals[i].port) {
-                            None
-                        } else {
-                            Some(e)
-                        };
+                        finals[i].speed_err = Some(e);
                     }
                 }
                 done += 1;
@@ -1422,6 +1430,19 @@ pub async fn run(
             }
         }
         stats.speed_tested = done;
+        if !speed_broken && (okn > 0 || total == 0) {
+            let url = speed_urls[cur].clone();
+            for i in optional {
+                if rep.cancelled() {
+                    bail!("已取消");
+                }
+                let r = prober.speed(saddr(&finals[i]), &url, secs).await;
+                finals[i].speed_mbps = r.ok();
+                finals[i].speed_err = None;
+                // 测不了也记下时间，下次先轮到别的
+                finals[i].speed_at = t;
+            }
+        }
         // 别的地址都能测速、唯独它被拒绝或中断：这个地址多半只是「看起来可用」
         if okn * 2 >= done && okn > 0 {
             for r in finals.iter_mut() {
