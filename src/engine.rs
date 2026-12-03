@@ -1300,8 +1300,14 @@ pub async fn run(
         }
         idx.retain(|i| !is_optional(&finals[*i]));
         if need_speed {
-            // 设了速度下限：每个决赛地址都要有 24 小时内的测速结果
-            idx.retain(|i| !fresh(&finals[*i]));
+            // 设了速度下限：每个决赛地址都要有 24 小时内的测速结果；
+            // 旧结果不够下限的重测一次，速度可能已经恢复
+            idx.retain(|i| {
+                !fresh(&finals[*i])
+                    || finals[*i]
+                        .speed_mbps
+                        .is_some_and(|v| v < cfg.min_speed_mbps)
+            });
         } else if !full {
             // 日常复测：没测过的优先，其次最旧的，限量
             idx.retain(|i| !fresh(&finals[*i]));
