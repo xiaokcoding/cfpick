@@ -199,7 +199,7 @@ pub async fn run(
     };
     if cfg.domain.is_empty() {
         warnings.push(format!(
-            "还没有填写你的自定义域名，暂用 {host} 做验证。少数 IP 对它可用、对你的域名不可用，请在参数设置里填上域名。"
+            "还没有填写你的自定义域名，暂用 {host} 做验证。少数 IP 对它可用、对你的域名不可用，请在页面顶部（或用 --domain）填上域名。"
         ));
     }
 
@@ -242,16 +242,28 @@ pub async fn run(
     ));
 
     let mut state = NetState::load(dir, &net);
-    if state.verify_host != host {
+    // 段状态只对「这个域名 + 这个主端口」成立
+    let probe_key = if port0 == 443 {
+        host.clone()
+    } else {
+        format!("{host}:{port0}")
+    };
+    if state.speed_url != cfg.speed_url {
+        for r in state.good.iter_mut() {
+            (r.speed_mbps, r.speed_err, r.speed_at) = (None, None, 0);
+        }
+        state.speed_url = cfg.speed_url.clone();
+    }
+    if state.verify_host != probe_key {
         if !state.verify_host.is_empty() {
-            rep.info("验证域名变了，该网络的历史作废，重新全量扫。");
+            rep.info("验证域名或主端口变了，该网络的历史作废，重新全量扫。");
         }
         state.segs.clear();
         state.good.clear();
         state.seen.clear();
         state.last_full = 0;
         state.cursor = 0;
-        state.verify_host = host.clone();
+        state.verify_host = probe_key.clone();
     }
     let full = match opts.mode {
         Mode::Full => true,
@@ -493,6 +505,22 @@ pub async fn run(
     }
 
     // 上次的优胜者
+    let (mut cur_ips, mut cur_nets): (HashSet<IpAddr>, Vec<IpNet>) = Default::default();
+    for f in fetched.iter().chain(std::iter::once(&manual)) {
+        if f.source.category == Category::Official || f.source.category == Category::Domain {
+            continue;
+        }
+        for i in &f.items {
+            match i {
+                Item::Ip(ip) => {
+                    cur_ips.insert(*ip);
+                }
+                Item::Net(n) => cur_nets.push(*n),
+                Item::Domain(_) => {}
+            }
+        }
+    }
+    let listed = |ip: IpAddr| cur_ips.contains(&ip) || cur_nets.iter().any(|n| n.contains(&ip));
     let hist: HashMap<String, Row> = state
         .good
         .iter()
@@ -506,6 +534,10 @@ pub async fn run(
         .take(cfg.quick_top)
     {
         if (r.ip.is_ipv6() && !cfg.ipv6) || (r.proxy && !cfg.proxy) {
+            continue;
+        }
+        // 来源被停用或手动条目被删掉后，它带来的优胜者不再复测（官方段内的 IP 本来就在扫描范围里）
+        if !in_official(r.ip) && !listed(r.ip) {
             continue;
         }
         winners += 1;
@@ -799,6 +831,10 @@ pub async fn run(
         if ok.is_empty() || ok.len() * 2 < d.ips.len() {
             continue;
         }
+        // 指定了地区时，域名解析到的可用 IP 必须全部落在这些地区
+        if !ok.iter().all(|x| region_ok(&x.1.colo, &colo_cc(&x.1.colo))) {
+            continue;
+        }
         let best = ok
             .iter()
             .min_by(|a, b| lat[a.0].0.total_cmp(&lat[b.0].0))
@@ -1004,12 +1040,19 @@ pub async fn run(
 
     // ── 6. 下载测速（只测前 N 名） ──
     if let Some(url) = &speed_url {
+        let need_speed = cfg.min_speed_mbps > 0.0;
+        let mut speed_broken = false;
         let fresh =
             |r: &Row| r.speed_mbps.is_some() && t.saturating_sub(r.speed_at) < SPEED_FRESH_SECS;
         let mut idx: Vec<usize> = (0..finals.len())
-            .filter(|i| finals[*i].stable && (*i < cfg.speed_count.min(n_ip) || *i >= n_ip))
+            .filter(|i| {
+                finals[*i].stable && (need_speed || *i < cfg.speed_count.min(n_ip) || *i >= n_ip)
+            })
             .collect();
-        if !full {
+        if need_speed {
+            // 设了速度下限：每个决赛地址都要有 24 小时内的测速结果
+            idx.retain(|i| !fresh(&finals[*i]));
+        } else if !full {
             // 日常复测：没测过的优先，其次最旧的，限量
             idx.retain(|i| !fresh(&finals[*i]));
             idx.sort_by_key(|i| (finals[*i].speed_err.is_none(), finals[*i].speed_at));
@@ -1056,12 +1099,13 @@ pub async fn run(
             rep.stage("speed", "下载测速", done, total, okn, done == total);
             if okn == 0 && http_fail >= 3 {
                 let w = format!(
-                    "测速地址不可用（{}），已停止测速，本次按延迟和丢包排序。请在参数设置里换一个测速地址。",
+                    "测速地址不可用（{}），已停止测速，本次按延迟和丢包排序。可稍后再试，或在参数里换一个测速地址。",
                     finals[i].speed_err.clone().unwrap_or_default()
                 );
                 rep.warn(w.clone());
                 warnings.push(w);
-                rep.stage("speed", "下载测速", done, total, 0, true);
+                rep.stage("speed", "下载测速（已停止）", done, total, 0, true);
+                speed_broken = true;
                 break;
             }
         }
@@ -1078,9 +1122,19 @@ pub async fn run(
         }
         if cfg.min_speed_mbps > 0.0 {
             for r in finals.iter_mut() {
-                if r.stable && r.speed_mbps.is_some_and(|v| v < cfg.min_speed_mbps) {
-                    r.stable = false;
-                    r.note = "速度低于下限".into();
+                if !r.stable {
+                    continue;
+                }
+                match r.speed_mbps {
+                    Some(v) if v < cfg.min_speed_mbps => {
+                        r.stable = false;
+                        r.note = "速度低于下限".into();
+                    }
+                    None if !speed_broken => {
+                        r.stable = false;
+                        r.note = "没有测速结果，无法确认达到速度下限".into();
+                    }
+                    _ => {}
                 }
             }
         }

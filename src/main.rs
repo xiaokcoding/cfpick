@@ -77,7 +77,7 @@ struct ExportArgs {
     /// 写到文件，不指定就打印到屏幕
     #[arg(short, long)]
     output: Option<PathBuf>,
-    /// 指定网络（默认取最近一次）
+    /// 指定网络名：export 时选哪个网络的结果（默认最近一次）；run 时不自动识别、历史记在这个名字下
     #[arg(long)]
     network: Option<String>,
 }
@@ -304,6 +304,16 @@ async fn run(dir: DataDir, a: RunArgs) -> Result<()> {
     if let Some(v) = a.speed_count {
         cfg.speed_count = v;
     }
+    // 输出配额也决定决赛名单大小，要在测试前生效
+    if let Some(v) = a.out.total {
+        cfg.total = v;
+    }
+    if let Some(v) = a.out.per_region {
+        cfg.per_region = v;
+    }
+    if let Some(v) = a.out.domains {
+        cfg.domain_count = v;
+    }
     cfg.sanitize();
     let sources = dir.load_sources()?;
     let opts = RunOpts {
@@ -316,7 +326,7 @@ async fn run(dir: DataDir, a: RunArgs) -> Result<()> {
         },
         refresh_sources: a.refresh,
         rescan_all: a.rescan_all,
-        network: None,
+        network: a.out.network.clone(),
     };
     let rep = Reporter::new();
     let mut rx = rep.subscribe();

@@ -68,10 +68,15 @@ pub async fn serve(dir: DataDir, listen: Option<String>, open: bool) -> Result<(
             match rx.recv().await {
                 Ok(e) => {
                     let mut b = backlog.lock().unwrap();
-                    if let Event::Stage { id, .. } = &e {
+                    if let Event::Stage { id, name, .. } = &e {
                         // 同一阶段只留最新进度
-                        if let Some(Event::Stage { id: last, .. }) = b.last() {
-                            if last == id {
+                        if let Some(Event::Stage {
+                            id: last,
+                            name: last_name,
+                            ..
+                        }) = b.last()
+                        {
+                            if last == id && last_name == name {
                                 b.pop();
                             }
                         }
@@ -94,6 +99,7 @@ pub async fn serve(dir: DataDir, listen: Option<String>, open: bool) -> Result<(
         .route("/api/cancel", post(cancel))
         .route("/api/events", get(events))
         .route("/api/export", get(export))
+        .layer(axum::middleware::from_fn(json_posts_only))
         .with_state(app);
     let listener = tokio::net::TcpListener::bind(&listen)
         .await
@@ -114,12 +120,29 @@ pub async fn serve(dir: DataDir, listen: Option<String>, open: bool) -> Result<(
     if open {
         open_browser(&url);
     }
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    // 进度推送是长连接，优雅关闭会一直等它；Ctrl+C 直接退出
+    tokio::select! {
+        r = axum::serve(listener, router) => r?,
+        _ = tokio::signal::ctrl_c() => {}
+    }
     Ok(())
+}
+
+/// 所有 POST 必须是 JSON：别的网站用表单跨站提交不了 JSON（会先触发预检，这里不应答）。
+async fn json_posts_only(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let is_json = req
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("application/json"));
+    if req.method() == axum::http::Method::POST && !is_json {
+        return (
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Json(json!({ "error": "只接受 JSON 请求" })),
+        )
+            .into_response();
+    }
+    next.run(req).await
 }
 
 fn open_browser(url: &str) {
@@ -204,8 +227,11 @@ async fn save_config(State(app): State<App>, Json(mut cfg): Json<Config>) -> Api
 async fn reset_config(State(app): State<App>) -> Api<Json<Value>> {
     let old = app.dir.load_config()?;
     let cfg = Config {
+        // 只重置「参数」页里的项；域名、手动导入、抓取代理、监听地址保留
         domain: old.domain,
         listen: old.listen,
+        manual: old.manual,
+        fetch_proxy: old.fetch_proxy,
         ..Default::default()
     };
     app.dir.save_config(&cfg)?;

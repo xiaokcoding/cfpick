@@ -53,6 +53,9 @@ pub struct NetState {
     /// 验证域名变了，段状态就要作废。
     #[serde(default)]
     pub verify_host: String,
+    /// 上次测速用的地址，变了旧速度就不能再用。
+    #[serde(default)]
+    pub speed_url: String,
     #[serde(default)]
     pub last_full: u64,
     /// 后台补扫游标（/24 序号）。

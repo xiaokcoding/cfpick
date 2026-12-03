@@ -103,7 +103,7 @@ tr.off td{opacity:.5}
 </div>
 
 <section id="t-result">
-  <div class="card" id="noresult">还没有结果。填上域名，点「开始测试」。第一次是全量扫描，大约一两分钟；之后每次复测只要十几秒。</div>
+  <div class="card" id="noresult">还没有结果。在上面填你的 edgetunnel 域名（不填也能测，但结果可能对你的域名不准），点「开始测试」。第一次是全量扫描，大约一两分钟；之后每次复测只要十几秒。</div>
   <div id="hasresult" class="hide">
     <div class="card">
       <div class="row" style="margin-bottom:8px">
@@ -112,7 +112,7 @@ tr.off td{opacity:.5}
         <span style="margin-left:auto" class="row">
           <button id="copy" class="pri" style="padding:6px 16px;font-size:14px">一键复制</button>
           <a id="dltxt"><button>导出 TXT</button></a>
-          <a id="dlcsv"><button>导出 CSV</button></a>
+          <a id="dlcsv"><button title="下面表格里的全部结果，含未入选的">导出全部结果 CSV</button></a>
         </span>
       </div>
       <textarea id="list" rows="10" readonly spellcheck="false"></textarea>
@@ -281,6 +281,8 @@ function readForm(){
   for(const fs of Object.values(FIELDS)) for(const [k,,type] of fs){
     const el=$('#c-'+k);
     if(type==='bool') c[k]=el.checked;
+    else if(k==='max_loss'&&!(el.value!==''&&Number(el.value)>=0&&Number(el.value)<=1)) throw new Error('丢包上限要填 0 到 1 之间的数，如 0.25');
+    else if(k==='ports'&&!el.value.trim()) throw new Error('至少要填一个端口');
     else if(type==='number'){const v=Number(el.value); if(el.value===''||isNaN(v)||v<0) throw new Error('「'+el.closest('.f').querySelector('label').textContent+'」要填数字'); c[k]=v;}
     else if(type==='list'){const a=el.value.split(/[,，\s]+/).filter(Boolean); c[k]=k==='ports'?a.map(Number):a.map(x=>x.toUpperCase()); if(k==='ports'&&c[k].some(p=>!(p>0&&p<65536))) throw new Error('端口格式不对');}
     else c[k]=el.value.trim();
@@ -435,7 +437,7 @@ for(const id of ['q','fkind','fcc','fstable']) $('#'+id).oninput=renderRows;
 $('#tbl thead').onclick=e=>{const k=e.target.dataset.k; if(!k) return; if(sortK===k) sortDir=-sortDir; else {sortK=k; sortDir=(k==='speed_mbps'||k==='score'||k==='streak')?-1:1} renderRows()};
 $('#cfgsave').onclick=()=>saveConfig().catch(e=>toast(e.message));
 $('#manualsave').onclick=()=>saveConfig().catch(e=>toast(e.message));
-$('#cfgreset').onclick=async()=>{ if(!confirm('把所有参数恢复为默认值？（域名保留）')) return; await api('/api/config/reset',{}); await load(); toast('已恢复默认') };
+$('#cfgreset').onclick=async()=>{ if(!confirm('把本页所有参数恢复为默认值？（域名、手动导入不受影响）')) return; await api('/api/config/reset',{}); await load(); toast('已恢复默认') };
 $('#domain').onchange=()=>saveConfig(true).catch(e=>toast(e.message));
 $('#histtbl').onclick=async e=>{const id=e.target.dataset.net; if(!id) return; viewNet=id; await load(); $('#tabs button[data-t=result]').click()};
 
@@ -466,7 +468,7 @@ $('#dlgok').onclick=async()=>{
 $('#srcreset').onclick=async()=>{ if(!confirm('恢复为内置来源清单？你添加和修改的来源会丢失。')) return; await api('/api/sources/reset',{}); await load(); toast('已恢复') };
 
 buildForm();
-load().then(()=>{ (S.backlog||[]).forEach(onEvent); connect(); }).catch(e=>{$('#alerts').innerHTML=`<div class="err">${esc(e.message)}</div>`});
+load().then(()=>{ if(S.running) (S.backlog||[]).forEach(onEvent); connect(); }).catch(e=>{$('#alerts').innerHTML=`<div class="err">${esc(e.message)}</div>`});
 </script>
 </body>
 </html>

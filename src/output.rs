@@ -69,12 +69,19 @@ pub fn format_list(rows: &[Row]) -> String {
 pub fn format_csv(rows: &[Row]) -> String {
     let mut out =
         String::from("地址,端口,标注,类型,机房,地区,延迟ms,丢包,速度MB/s,连续达标,来源\n");
+    let q = |s: &str| {
+        if s.contains([',', '"', '\n', '\r']) {
+            format!("\"{}\"", s.replace('"', "\"\""))
+        } else {
+            s.to_string()
+        }
+    };
     for r in rows {
         out.push_str(&format!(
             "{},{},{},{},{},{},{:.0},{:.0}%,{},{},{}\n",
-            r.address,
+            q(&r.address),
             r.port,
-            r.label,
+            q(&r.label),
             r.kind.zh(),
             r.colo,
             r.cc,
@@ -82,7 +89,7 @@ pub fn format_csv(rows: &[Row]) -> String {
             r.loss * 100.0,
             r.speed_mbps.map(|v| format!("{v:.1}")).unwrap_or_default(),
             r.streak,
-            r.sources.join("/").replace(',', " ")
+            q(&r.sources.join("/"))
         ));
     }
     out

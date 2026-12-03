@@ -198,6 +198,8 @@ fn item_str(i: &Item) -> String {
     }
 }
 
+const MAX_BODY: usize = 16 << 20;
+
 pub fn build_client(cfg: &Config) -> reqwest::Client {
     let mut b = reqwest::Client::builder()
         .timeout(Duration::from_secs(12))
@@ -225,7 +227,16 @@ async fn fetch_one(client: &reqwest::Client, s: &Source) -> Result<Vec<Item>, St
     if !st.is_success() {
         return Err(format!("HTTP {}", st.as_u16()));
     }
-    let body = resp.text().await.map_err(short_err)?;
+    // 来源正文限制大小，防止异常来源撑爆内存
+    let mut resp = resp;
+    let mut buf: Vec<u8> = vec![];
+    while let Some(chunk) = resp.chunk().await.map_err(short_err)? {
+        if buf.len() + chunk.len() > MAX_BODY {
+            return Err("正文超过 16 MB".into());
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    let body = String::from_utf8_lossy(&buf);
     let items = extract(s.category, &body);
     if items.is_empty() {
         return Err("正文里没有提取到条目".into());
