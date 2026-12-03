@@ -1302,23 +1302,27 @@ pub async fn run(
             }))
             .await;
             let mut okv = vec![];
+            let mut badv = vec![];
             let mut bad = vec![];
             for (u, r) in speed_urls.iter().zip(checks) {
                 match r {
                     Ok(()) => okv.push(u.clone()),
-                    Err(e) => bad.push(format!("{}（{e}）", u.host)),
+                    Err(e) => {
+                        bad.push(format!("{}（{e}）", u.host));
+                        badv.push(u.clone());
+                    }
                 }
             }
             if !bad.is_empty() && !addrs.is_empty() {
                 rep.info(format!(
-                    "测速地址预检：{} 个可用，不可用：{}",
-                    okv.len(),
+                    "测速地址预检：{} 个可用，暂不可用（排到最后）：{}",
+                    speed_urls.len() - bad.len(),
                     bad.join("、")
                 ));
             }
-            if !okv.is_empty() {
-                speed_urls = okv;
-            }
+            // 预检不过的排到最后而不是丢掉：前面的都不行时还能再试它
+            okv.extend(badv);
+            speed_urls = okv;
         }
 
         let total = idx.len();
