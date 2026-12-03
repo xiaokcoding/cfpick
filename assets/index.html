@@ -32,6 +32,8 @@ button.danger{color:var(--bad)}
 .tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--mute)}
 .tabs button.on{color:var(--text);border-bottom-color:var(--pri);font-weight:600}
 .stage{display:grid;grid-template-columns:150px 1fr 190px;gap:10px;align-items:center;margin:5px 0;font-size:13px}
+.stage>*{min-width:0}
+@media(max-width:560px){.stage{grid-template-columns:1fr auto}.stage .bar{grid-column:1/3;grid-row:2}}
 .bar{height:8px;background:var(--chip);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--pri);width:0;transition:width .2s}
 .bar.done i{background:var(--ok)}
@@ -116,11 +118,12 @@ tr.off td{opacity:.5}
         </span>
       </div>
       <textarea id="list" rows="10" readonly spellcheck="false"></textarea>
-      <div class="mute" style="margin-top:6px">复制后粘贴到 edgetunnel 后台的优选列表即可。默认按综合评分取最优的若干条，不按地区分配。条数等在「参数」里改，改完立即生效，不用重测。</div>
+      <div class="mute" style="margin-top:6px">复制后粘贴到 edgetunnel 后台的优选列表即可。默认先给优选域名留 10 个名额，其余按综合评分取最优的 IP，不按地区分配。条数等在「参数」里改，改完立即生效，不用重测。</div>
     </div>
     <div class="card" id="colocard">
       <div class="row" style="margin-bottom:6px"><h3 style="margin:0">机房分布</h3><span class="mute">每个机房的可用 IP 数和最低延迟。点一下把它加入或移出「指定地区」，之后的测试只在选中的机房里挑（并且每次都重测这些机房的段）。</span></div>
       <div id="colos" class="row" style="gap:6px;flex-wrap:wrap"></div>
+      <div class="mute" id="regnow" style="margin-top:6px"></div>
     </div>
     <div class="card">
       <div class="stat" id="stats"></div>
@@ -249,7 +252,7 @@ const FIELDS={
   ['total','输出总条数','number'],
   ['per_region','每个地区最多几条','number','0 表示不限：直接取综合评分最高的'],
   ['per_seg','同一个 /24 段最多几个 IP','number','0 表示不限'],
-  ['domain_count','保留几个优选域名','number','0 表示不要域名'],
+  ['domain_count','给优选域名留几个名额','number','先留出这么多名额给域名（最多占总条数的一半），其余名额按评分取 IP；0 表示不要域名'],
   ['proxy_count','最多保留几个反代 IP','number','0 表示不要反代'],
   ['label_style','IP 标注样式','select',null,{cc:'国家/地区代码（HK）',colo:'机房代码（HKG）'}],
   ['proxy_suffix','反代 IP 标注后缀','text','如 HK-反代'],
@@ -309,11 +312,12 @@ function readForm(){
     if(type==='bool') c[k]=el.checked;
     else if(k==='max_loss'&&!(el.value!==''&&Number(el.value)>=0&&Number(el.value)<=1)) throw new Error('丢包上限要填 0 到 1 之间的数，如 0.25');
     else if(k==='ports'&&!el.value.trim()) throw new Error('至少要填一个端口');
-    else if(type==='number'){const v=Number(el.value); if(el.value===''||isNaN(v)||v<0) throw new Error('「'+el.closest('.f').querySelector('label').textContent+'」要填数字'); c[k]=v;}
+    else if(type==='number'){const v=Number(el.value); if(el.value===''||isNaN(v)||v<0) throw new Error('「'+el.closest('.f').querySelector('label').textContent+'」要填不小于 0 的数字'); c[k]=v;}
     else if(type==='urls') c[k]=el.value.split(/[,，\s]+/).filter(Boolean);
     else if(type==='list'){const a=el.value.split(/[,，\s]+/).filter(Boolean); c[k]=k==='ports'?a.map(Number):a.map(x=>x.toUpperCase()); if(k==='ports'&&c[k].some(p=>!(p>0&&p<65536))) throw new Error('端口格式不对');}
     else c[k]=el.value.trim();
   }
+  if(!(c.w_speed+c.w_latency+c.w_loss+c.w_jitter+c.w_http>0)) throw new Error('评分权重不能全是 0');
   c.domain=$('#domain').value.trim();
   c.manual=$('#manual').value.split('\n').map(x=>x.trim()).filter(Boolean);
   return c;
@@ -351,7 +355,8 @@ function renderResult(){
   $('#fcc').innerHTML='<option value="">全部地区</option>'+ccs.map(c=>`<option>${esc(c)}</option>`).join(''); $('#fcc').value=ccs.includes(cur)?cur:'';
   const reg=new Set(S.config.regions||[]);
   $('#colocard').classList.toggle('hide',!(r.colos||[]).length);
-  $('#colos').innerHTML=(r.colos||[]).map(c=>`<button class="sm ${reg.has(c.colo)||reg.has(c.cc)?'pri':''}" data-colo="${esc(c.colo)}" title="${esc(c.cc)}">${esc(c.colo)} <span style="opacity:.7">${esc(c.cc)}</span> ×${c.count} · ${c.best_ms.toFixed(0)} ms</button>`).join('');
+  $('#colos').innerHTML=(r.colos||[]).map(c=>`<button class="sm ${reg.has(c.colo)?'pri':''}" data-colo="${esc(c.colo)}" title="${esc(c.cc)}">${esc(c.colo)} <span style="opacity:.7">${esc(c.cc)}</span> ×${c.count} · ${c.best_ms.toFixed(0)} ms</button>`).join('');
+  $('#regnow').textContent=reg.size?'当前指定地区：'+[...reg].join(', ')+(([...reg].some(x=>!(r.colos||[]).some(c=>c.colo===x)))?'（其中国家/地区代码请到「参数 → 指定地区」里改）':''):'';
   renderRows();
 }
 function renderRows(){

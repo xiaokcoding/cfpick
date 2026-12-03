@@ -1081,6 +1081,13 @@ pub async fn run(
     ));
     if rows.is_empty() && drows.is_empty() {
         state.save(dir)?;
+        if too_low > 0 {
+            bail!(
+                "有 {too_low} 个候选因延迟低于下限 {} ms 被丢弃，剩下的 {} 个都没通过可用性验证。请调低「延迟下限」（没开代理时填 0）。上次的结果已保留。",
+                cfg.min_latency_ms,
+                stats.tcp_ok
+            );
+        }
         bail!("没有任何候选通过 {host} 的可用性验证：请确认域名已接入 Cloudflare 且填写正确");
     }
 
@@ -1505,6 +1512,34 @@ pub async fn run(
     finals.sort_by(|a, b| b.stable.cmp(&a.stable).then(b.score.total_cmp(&a.score)));
 
     // ── 8. 存档 ──
+    // 一个达标的都没有：不拿空结果覆盖上次的可用列表
+    if !finals.iter().any(|r| r.stable) {
+        let mut why: HashMap<&str, usize> = HashMap::new();
+        for r in &finals {
+            *why.entry(r.note.as_str()).or_default() += 1;
+        }
+        let mut why: Vec<(&str, usize)> = why.into_iter().collect();
+        why.sort_by_key(|x| std::cmp::Reverse(x.1));
+        let why: Vec<String> = why
+            .iter()
+            .take(3)
+            .map(|(k, n)| format!("{k} ×{n}"))
+            .collect();
+        state.save(dir)?;
+        bail!(
+            "本次 {} 个决赛地址没有一个达标（{}）{}。上次的结果已保留。",
+            finals.len(),
+            why.join("，"),
+            if too_low > 0 {
+                format!(
+                    "；另有 {too_low} 个候选因延迟低于下限 {} ms 被丢弃，请调低「延迟下限」",
+                    cfg.min_latency_ms
+                )
+            } else {
+                String::new()
+            }
+        );
+    }
     let mut good: Vec<Row> = finals.iter().filter(|r| r.stable).cloned().collect();
     let extras: Vec<Row> = rest
         .iter()
@@ -1603,6 +1638,7 @@ pub fn score(r: &Row, cfg: &Config, max_speed: f64, typical_speed: f64) -> f64 {
                 .map(|v| unit(1.0 - v / (cfg.max_latency_ms * HTTP_FACTOR))),
         ),
     ];
+    let lat_only = parts[1].1.unwrap_or(0.0);
     let (mut sum, mut wsum) = (0.0, 0.0);
     for (w, v) in parts {
         if let Some(v) = v {
@@ -1610,7 +1646,12 @@ pub fn score(r: &Row, cfg: &Config, max_speed: f64, typical_speed: f64) -> f64 {
             wsum += w;
         }
     }
-    let base = if wsum > 0.0 { 100.0 * sum / wsum } else { 0.0 };
+    // 有权重的项都没有数据（比如只看速度但还没测速）：退回按延迟排
+    let base = if wsum > 0.0 {
+        100.0 * sum / wsum
+    } else {
+        100.0 * lat_only
+    };
     base + (r.streak.min(5) as f64) * 2.0 - if r.unstable_seg { 5.0 } else { 0.0 }
 }
 

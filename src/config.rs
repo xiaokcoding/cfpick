@@ -153,7 +153,7 @@ impl Config {
                 *w = 0.0;
             }
         }
-        if self.w_latency + self.w_loss + self.w_jitter + self.w_http <= 0.0 {
+        if self.w_speed + self.w_latency + self.w_loss + self.w_jitter + self.w_http <= 0.0 {
             self.w_latency = 1.0;
         }
         self.speed_urls_extra = self

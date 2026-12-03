@@ -78,8 +78,10 @@ pub fn format_csv(rows: &[Row]) -> String {
         }
     };
     for r in rows {
+        // 没进决赛的地址没做复测和评分，这几列留空而不是写 0
+        let measured = |v: String| if r.extra { String::new() } else { v };
         out.push_str(&format!(
-            "{},{},{},{},{},{},{:.0},{:.0}%,{:.1},{},{},{:.0},{},{},{}\n",
+            "{},{},{},{},{},{},{:.0},{},{},{},{},{},{},{},{}\n",
             q(&r.address),
             r.port,
             q(&r.label),
@@ -87,12 +89,12 @@ pub fn format_csv(rows: &[Row]) -> String {
             r.colo,
             r.cc,
             r.latency_ms,
-            r.loss * 100.0,
-            r.jitter_ms,
+            measured(format!("{:.0}%", r.loss * 100.0)),
+            measured(format!("{:.1}", r.jitter_ms)),
             r.http_ms.map(|v| format!("{v:.0}")).unwrap_or_default(),
             r.speed_mbps.map(|v| format!("{v:.1}")).unwrap_or_default(),
-            r.score,
-            r.streak,
+            measured(format!("{:.0}", r.score)),
+            measured(r.streak.to_string()),
             q(&r.sources.join("/")),
             q(&r.note)
         ));
