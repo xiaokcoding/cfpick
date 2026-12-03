@@ -71,9 +71,14 @@ async fn dial(addr: SocketAddr) -> std::io::Result<TcpStream> {
     };
     match b {
         Bind::Addr(ip) => {
-            if ip.is_ipv4() == addr.is_ipv4() {
-                sock.bind(SocketAddr::new(ip, 0))?;
+            // 地址族不一致就绑不上；宁可这条探测失败，也不从默认路由发出去
+            if ip.is_ipv4() != addr.is_ipv4() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::AddrNotAvailable,
+                    "强制直连的地址与目标的 IP 版本不一致",
+                ));
             }
+            sock.bind(SocketAddr::new(ip, 0))?;
         }
         Bind::Dev(_d) => {
             #[cfg(any(target_os = "linux", target_os = "android"))]
