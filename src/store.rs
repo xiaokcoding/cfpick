@@ -76,13 +76,14 @@ pub struct NetState {
 
 impl NetState {
     pub fn path(dir: &DataDir, id: &str) -> std::path::PathBuf {
+        // 非 ASCII 的名字按码点转写，不同的名字不会落到同一个文件
         let safe: String = id
             .chars()
             .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c.to_string()
                 } else {
-                    '_'
+                    format!("_{:x}_", c as u32)
                 }
             })
             .collect();
