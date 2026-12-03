@@ -1375,13 +1375,18 @@ pub async fn run(
                         finals[i].speed_err = None;
                     }
                     Err(e) => {
-                        // 连续几个不同的 IP 都失败、中间没有成功过：多半是测速地址的问题
-                        fails.insert(i);
-                        last_err = e.clone();
-                        if e.starts_with("测速地址返回") {
+                        let http = e.starts_with("测速地址返回");
+                        // 连续几个不同的 IP 都失败、中间没有成功过：多半是测速地址的问题。
+                        // 反代 IP 自己连不上很常见，它的连接类错误不算数
+                        let blame_url = http || !finals[i].proxy;
+                        if blame_url {
+                            fails.insert(i);
+                            last_err = e.clone();
+                        }
+                        if http {
                             http_fails += 1;
                         }
-                        if (has_next || e.starts_with("测速地址返回")) && retried.insert(i) {
+                        if blame_url && (has_next || http) && retried.insert(i) {
                             // 排到队尾再测一次（换了测速地址后会用新地址）
                             queue.push_back((i, addr));
                             continue;
