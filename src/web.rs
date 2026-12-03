@@ -221,7 +221,7 @@ async fn state(State(app): State<App>, Query(q): Query<StateQ>) -> Api<Json<Valu
 
 async fn save_config(State(app): State<App>, Json(mut cfg): Json<Config>) -> Api<Json<Value>> {
     cfg.sanitize();
-    if let Err(e) = crate::probe::set_bind(&cfg.bind) {
+    if let Err(e) = crate::probe::check_bind(&cfg.bind) {
         return Err(anyhow::anyhow!("「强制直连」设置无效：{e}").into());
     }
     app.dir.save_config(&cfg)?;

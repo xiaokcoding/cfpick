@@ -29,25 +29,33 @@ enum Bind {
 
 static BIND: std::sync::RwLock<Option<Bind>> = std::sync::RwLock::new(None);
 
-/// 强制直连：之后所有探测连接都从这个本机 IP / 网卡发出。空串取消绑定。
-pub fn set_bind(s: &str) -> Result<(), String> {
+fn parse_bind(s: &str) -> Result<Option<Bind>, String> {
     let s = s.trim();
-    let b = if s.is_empty() {
-        None
+    if s.is_empty() {
+        Ok(None)
     } else if let Ok(ip) = s.parse::<std::net::IpAddr>() {
         if std::net::TcpListener::bind((ip, 0)).is_err() {
             return Err(format!("{ip} 不是本机网卡上的地址"));
         }
-        Some(Bind::Addr(ip))
+        Ok(Some(Bind::Addr(ip)))
     } else if cfg!(any(target_os = "linux", target_os = "android")) {
         if !std::path::Path::new("/sys/class/net").join(s).exists() {
             return Err(format!("找不到网卡 {s}"));
         }
-        Some(Bind::Dev(s.to_string()))
+        Ok(Some(Bind::Dev(s.to_string())))
     } else {
-        return Err("这个系统上「强制直连」请填本机物理网卡的 IP 地址（不是网卡名）".into());
-    };
-    *BIND.write().unwrap() = b;
+        Err("这个系统上「强制直连」请填本机物理网卡的 IP 地址（不是网卡名）".into())
+    }
+}
+
+/// 只检查写法和地址是否可用，不改变当前的绑定。
+pub fn check_bind(s: &str) -> Result<(), String> {
+    parse_bind(s).map(|_| ())
+}
+
+/// 强制直连：之后所有探测连接都从这个本机 IP / 网卡发出。空串取消绑定。
+pub fn set_bind(s: &str) -> Result<(), String> {
+    *BIND.write().unwrap() = parse_bind(s)?;
     Ok(())
 }
 
