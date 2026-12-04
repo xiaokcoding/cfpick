@@ -12,9 +12,9 @@ mfa.gov.ua:443#乌克兰外交部
 
 ## 使用
 
-```bash
-cargo build --release          # 产物：target/release/cfpick
+到 [Releases](https://github.com/xiaokcoding/cfpick/releases/latest) 下载对应系统的可执行文件（Windows x64、macOS Intel / Apple 芯片、Linux x64 / arm64），或自己编译：`cargo build --release`。
 
+```bash
 cfpick                         # 打开本地网页界面 http://127.0.0.1:8787
 cfpick run --domain 你的edgetunnel域名   # 命令行：测试并打印列表（域名会记住）
 cfpick run                     # 再次运行：自动走日常复测，十几秒
@@ -27,6 +27,7 @@ cfpick export --format csv     # 用上次结果重新导出，不重测
 cfpick config                  # 查看参数；cfpick config set total 30
 cfpick sources                 # 查看来源清单
 cfpick history                 # 各网络的历史
+cfpick update                  # 更新到最新版本；--check 只检查不下载
 ```
 
 **一定要填你自己的 edgetunnel 自定义域名。** 不填时用 `speed.cloudflare.com` 兜底验证，有些 IP 对它可用、对你的域名不可用。
@@ -96,6 +97,12 @@ cfpick history                 # 各网络的历史
 | `manual` | 空 | 手动导入的 IP / CIDR / 域名 |
 | `fetch_proxy` | 空 | 抓取第三方来源用的代理，只影响抓来源 |
 | `listen` | 127.0.0.1:8787 | 网页界面监听地址 |
+
+## 更新
+
+每次合并到 main 都会自动编译并发布新版本。`cfpick update`（或网页右上角的“检查更新”）会下载当前系统的可执行文件、校验 SHA-256 后替换自身，数据目录不动；正在运行的 cfpick 重启后生效。下载走 `fetch_proxy`（如果设置了）。
+
+自己编译的版本显示为 `x.y.z-dev`，更新后会换成发布版；想继续用源码就 `git pull && cargo build --release`，不需要删目录。
 
 ## 从旧版本升级
 

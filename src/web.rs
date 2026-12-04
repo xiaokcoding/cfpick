@@ -99,6 +99,7 @@ pub async fn serve(dir: DataDir, listen: Option<String>, open: bool) -> Result<(
         .route("/api/cancel", post(cancel))
         .route("/api/events", get(events))
         .route("/api/export", get(export))
+        .route("/api/update", get(check_update).post(apply_update))
         .layer(axum::middleware::from_fn(json_posts_only))
         .with_state(app);
     let listener = tokio::net::TcpListener::bind(&listen)
@@ -204,7 +205,7 @@ async fn state(State(app): State<App>, Query(q): Query<StateQ>) -> Api<Json<Valu
         .unwrap_or_default();
     let picked: Vec<String> = list.iter().map(|r| r.key()).collect();
     Ok(Json(json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::update::VERSION,
         "now": now(),
         "config": cfg,
         "defaults": Config::default(),
@@ -217,6 +218,20 @@ async fn state(State(app): State<App>, Query(q): Query<StateQ>) -> Api<Json<Valu
         "picked": picked,
         "data_dir": app.dir.path().display().to_string(),
     })))
+}
+
+async fn check_update(State(app): State<App>) -> Api<Json<Value>> {
+    let cfg = app.dir.load_config()?;
+    Ok(Json(json!(crate::update::check(&cfg).await?)))
+}
+
+async fn apply_update(State(app): State<App>) -> Api<Json<Value>> {
+    if app.running.load(Ordering::SeqCst) {
+        return Err(anyhow::anyhow!("正在测试，等测试结束后再更新").into());
+    }
+    let cfg = app.dir.load_config()?;
+    let v = crate::update::apply(&cfg, false).await?;
+    Ok(Json(json!({ "ok": true, "version": v })))
 }
 
 async fn save_config(State(app): State<App>, Json(mut cfg): Json<Config>) -> Api<Json<Value>> {

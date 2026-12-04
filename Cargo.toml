@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "Cloudflare 优选 IP/域名工具，生成 edgetunnel 优选列表"
 license = "MIT"
+repository = "https://github.com/xiaokcoding/cfpick"
 
 [lib]
 name = "cfpick"
@@ -25,6 +26,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 tokio = { version = "1", features = ["full"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-stream = { version = "0.1", features = ["sync"] }

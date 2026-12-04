@@ -1,0 +1,93 @@
+name: release
+
+# 每次合并到 main：测试、编译各平台可执行文件、发布到 Releases（cfpick update 从这里下载）。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  build:
+    if: github.event_name != 'pull_request'
+    needs: test
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, asset: cfpick-linux-x86_64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: cfpick-linux-aarch64 }
+          - { os: macos-latest, target: aarch64-apple-darwin, asset: cfpick-macos-aarch64 }
+          - { os: macos-latest, target: x86_64-apple-darwin, asset: cfpick-macos-x86_64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: cfpick-windows-x86_64.exe }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 版本号
+        shell: bash
+        run: |
+          base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*/\1/p' Cargo.toml | head -1)
+          echo "CFPICK_VERSION=$base.${{ github.run_number }}" >> "$GITHUB_ENV"
+      - run: rustup target add ${{ matrix.target }}
+      - if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: 编译
+        shell: bash
+        env:
+          # Windows 静态链接运行库，免装 VC++ 运行库
+          RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }}
+          mkdir dist
+          ext=""; [[ "${{ matrix.target }}" == *windows* ]] && ext=".exe"
+          cp "target/${{ matrix.target }}/release/cfpick$ext" "dist/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*/\1/p' Cargo.toml | head -1)
+          ver="$base.${{ github.run_number }}"
+          cd dist
+          echo "$ver" > version.txt
+          sha256sum cfpick-* > SHA256SUMS
+          gh release create "v$ver" cfpick-* version.txt SHA256SUMS \
+            --target "$GITHUB_SHA" --title "v$ver" --generate-notes --latest

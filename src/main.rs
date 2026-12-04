@@ -11,7 +11,7 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(
     name = "cfpick",
-    version,
+    version = cfpick::update::VERSION,
     about = "Cloudflare 优选 IP / 域名：本机实测，输出 edgetunnel 可用的「地址:端口#标注」列表"
 )]
 struct Cli {
@@ -50,6 +50,15 @@ enum Cmd {
     Export(ExportArgs),
     /// 查看各网络的历史
     History,
+    /// 更新到最新版本：下载最新的可执行文件并替换自身（数据目录不动）
+    Update {
+        /// 只检查有没有新版本，不下载
+        #[arg(long)]
+        check: bool,
+        /// 版本相同也重新下载安装
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -143,6 +152,7 @@ async fn main() {
 
 async fn real_main() -> Result<()> {
     let cli = Cli::parse();
+    cfpick::update::cleanup_old();
     let dir = DataDir::resolve(cli.data_dir)?;
     match cli.cmd.unwrap_or(Cmd::Serve {
         listen: None,
@@ -250,6 +260,30 @@ async fn real_main() -> Result<()> {
                 .and_then(|s| s.last.as_ref())
                 .context("还没有结果，先执行 cfpick run")?;
             emit(res, &cfg, &a)
+        }
+        Cmd::Update { check, force } => {
+            let cfg = dir.load_config()?;
+            let c = cfpick::update::check(&cfg).await?;
+            println!("当前版本：{}\n最新版本：{}", c.current, c.latest);
+            if check {
+                println!(
+                    "{}",
+                    if c.available {
+                        "有新版本，执行 cfpick update 更新"
+                    } else {
+                        "已经是最新版本"
+                    }
+                );
+                return Ok(());
+            }
+            if !c.available && !force {
+                println!("已经是最新版本");
+                return Ok(());
+            }
+            println!("正在下载…");
+            let v = cfpick::update::apply(&cfg, force).await?;
+            println!("已更新到 {v}。如果 cfpick 正在运行，重启后生效。");
+            Ok(())
         }
         Cmd::History => {
             for s in list_networks(&dir) {
