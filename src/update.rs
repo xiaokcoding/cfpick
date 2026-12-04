@@ -74,8 +74,24 @@ fn client(cfg: &Config) -> reqwest::Client {
     b.build().unwrap_or_default()
 }
 
+/// 可执行文件和校验值来自同一个地址，明文 HTTP 下两者都能被中途替换，只允许本机地址用。
+fn allowed_base(base: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(base) else {
+        return false;
+    };
+    match u.scheme() {
+        "https" => true,
+        "http" => matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")),
+        _ => false,
+    }
+}
+
 async fn get(c: &reqwest::Client, name: &str) -> Result<Vec<u8>> {
-    let url = format!("{}/{name}", base_url());
+    let base = base_url();
+    if !allowed_base(&base) {
+        bail!("更新地址必须是 https：{base}");
+    }
+    let url = format!("{base}/{name}");
     let hint = "连不上 GitHub 时，可在「参数」里填抓取代理（fetch_proxy）后重试";
     let r = c
         .get(&url)
@@ -237,6 +253,14 @@ mod tests {
         assert!(!is_newer("0.1.8", "0.1.9"));
         assert!(is_newer("0.1.1", "0.1.0-dev"));
         assert!(!is_newer("<html>", "0.1.0"));
+    }
+
+    #[test]
+    fn base_must_be_https() {
+        assert!(allowed_base(DEFAULT_BASE));
+        assert!(allowed_base("http://127.0.0.1:8931"));
+        assert!(!allowed_base("http://mirror.example.com/cfpick"));
+        assert!(!allowed_base("ftp://example.com"));
     }
 
     #[test]
