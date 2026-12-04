@@ -65,6 +65,8 @@ fn client(cfg: &Config) -> reqwest::Client {
     let mut b = reqwest::Client::builder()
         .timeout(Duration::from_secs(300))
         .connect_timeout(Duration::from_secs(10))
+        // https 的地址不允许被重定向到明文 http
+        .https_only(base_url().starts_with("https://"))
         .user_agent(concat!("cfpick/", env!("CARGO_PKG_VERSION")));
     if !cfg.fetch_proxy.trim().is_empty() {
         if let Ok(p) = reqwest::Proxy::all(cfg.fetch_proxy.trim()) {
