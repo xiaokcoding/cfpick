@@ -28,7 +28,7 @@ jobs:
       - run: cargo test
 
   build:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: test
     strategy:
       fail-fast: true
