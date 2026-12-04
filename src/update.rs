@@ -3,6 +3,7 @@ use crate::config::Config;
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -182,7 +183,14 @@ pub fn replace_exe(exe: &Path, bin: &[u8]) -> Result<()> {
             exe.display()
         )
     };
-    std::fs::write(&tmp, bin).with_context(denied)?;
+    // 先删再独占创建：不跟随别人预先放在这里的符号链接
+    let _ = std::fs::remove_file(&tmp);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(bin).and_then(|_| f.sync_all()))
+        .with_context(denied)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
