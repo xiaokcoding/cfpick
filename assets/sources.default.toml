@@ -13,6 +13,7 @@
 #   ipv6      true 表示该来源只在打开 IPv6 开关时使用
 #   ttl_hours 抓取缓存时间，未过期不重新拉取
 #   enabled   是否启用
+#   since     仅内置清单用：该来源从哪个配置版本（config.rs 的 SCHEMA）加入，升级时只补新加入的
 
 # ───────────── 官方 IP 段 ─────────────
 [[source]]
@@ -92,6 +93,7 @@ ttl_hours = 2
 
 [[source]]
 name = "vps789-top20"
+since = 3
 category = "domain"
 label = "VPS789优选"
 url = "https://vps789.com/openApi/cfIpTop20"
@@ -214,90 +216,105 @@ ttl_hours = 72
 
 [[source]]
 name = "bestcf-cfyes"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/cfyes/ipv4.txt"
 ttl_hours = 2
 
 [[source]]
 name = "bestcf-vvhan"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/vvhan/ipv4.txt"
 ttl_hours = 2
 
 [[source]]
 name = "bestcf-ircf"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/ircf/ipv4.txt"
 ttl_hours = 6
 
 [[source]]
 name = "bestcf-entryip"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/entryip/50.txt"
 ttl_hours = 6
 
 [[source]]
 name = "bestcf-gslege-DE"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/gslege/DE.txt"
 ttl_hours = 6
 
 [[source]]
 name = "bestcf-gslege-SG"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/gslege/SG.txt"
 ttl_hours = 6
 
 [[source]]
 name = "bestcf-gslege-US"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/gslege/US.txt"
 ttl_hours = 6
 
 [[source]]
 name = "LancelotRar-top400"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top400.txt"
 ttl_hours = 6
 
 [[source]]
 name = "einsitang-fastips"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/einsitang/my-fast-cf-ip/master/fastips.txt"
 ttl_hours = 6
 
 [[source]]
 name = "hubbylei-bestcf"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/hubbylei/bestcf/main/bestcf.txt"
 ttl_hours = 6
 
 [[source]]
 name = "yuanxiawan-cfip"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/yuanxiawan/cfipv4db/main/cfip.txt"
 ttl_hours = 6
 
 [[source]]
 name = "JieChaoCC-ipapi"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/JieChaoCC/cf-ip-auto/main/data/ipapi.txt"
 ttl_hours = 6
 
 [[source]]
 name = "ahang39-all"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/ahang39/router/main/all.txt"
 ttl_hours = 6
 
 [[source]]
 name = "NiREvil-v4"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/NiREvil/vless/main/sub/Cf-ipv4.json"
 ttl_hours = 12
 
 [[source]]
 name = "bestcf-cfyes-v6"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/cfyes/ipv6.txt"
 ipv6 = true
@@ -305,6 +322,7 @@ ttl_hours = 2
 
 [[source]]
 name = "bestcf-vvhan-v6"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/vvhan/ipv6.txt"
 ipv6 = true
@@ -312,6 +330,7 @@ ttl_hours = 2
 
 [[source]]
 name = "bestcf-nirevil-v6"
+since = 3
 category = "third"
 url = "https://bestcf.pages.dev/nirevil/ipv6.txt"
 ipv6 = true
@@ -319,6 +338,7 @@ ttl_hours = 6
 
 [[source]]
 name = "IPDB-bestcf-v6"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestCF/bestcfv6.txt"
 ipv6 = true
@@ -326,6 +346,7 @@ ttl_hours = 6
 
 [[source]]
 name = "090227-api-cmcc-v6"
+since = 3
 category = "third"
 url = "https://addressesapi.090227.xyz/cmcc-ipv6"
 ipv6 = true
@@ -333,6 +354,7 @@ ttl_hours = 2
 
 [[source]]
 name = "cmliu-v6"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/cmliu/WorkerVless2sub/main/addressesipv6api.txt"
 ipv6 = true
@@ -340,6 +362,7 @@ ttl_hours = 24
 
 [[source]]
 name = "NiREvil-v6"
+since = 3
 category = "third"
 url = "https://raw.githubusercontent.com/NiREvil/vless/main/sub/Cf-ipv6.json"
 ipv6 = true
@@ -384,42 +407,49 @@ ttl_hours = 12
 
 [[source]]
 name = "bestcf-tiancheng"
+since = 3
 category = "proxy"
 url = "https://bestcf.pages.dev/tiancheng/mini.txt"
 ttl_hours = 6
 
 [[source]]
 name = "bestcf-tiancheng2"
+since = 3
 category = "proxy"
 url = "https://bestcf.pages.dev/tiancheng2/mini.txt"
 ttl_hours = 6
 
 [[source]]
 name = "svip-s-full"
+since = 3
 category = "proxy"
 url = "https://raw.githubusercontent.com/svip-s/cloudflare_ip/main/full_ips.txt"
 ttl_hours = 6
 
 [[source]]
 name = "skfoa-cf"
+since = 3
 category = "proxy"
 url = "https://raw.githubusercontent.com/skfoa/tg-proxy-fetcher/main/data/cf_ips.txt"
 ttl_hours = 6
 
 [[source]]
 name = "skfoa-proxyip"
+since = 3
 category = "proxy"
 url = "https://raw.githubusercontent.com/skfoa/tg-proxy-fetcher/main/data/proxyip.txt"
 ttl_hours = 6
 
 [[source]]
 name = "Xiaobei09-premium"
+since = 3
 category = "proxy"
 url = "https://raw.githubusercontent.com/Xiaobei09/proxyip/main/data/valid/all_premium.txt"
 ttl_hours = 6
 
 [[source]]
 name = "Xiaobei09-cn-stable"
+since = 3
 category = "proxy"
 url = "https://raw.githubusercontent.com/Xiaobei09/proxyip/main/data/valid/all_cn4_rep_stable.txt"
 ttl_hours = 6
@@ -782,6 +812,7 @@ items = ["www.zendesk.com"]
 
 [[source]]
 name = "LancelotRar域名榜"
+since = 3
 category = "domain"
 label = "LancelotRar优选"
 url = "https://raw.githubusercontent.com/LancelotRar/best-cf-domains/main/best-cf-domain.txt"
@@ -789,6 +820,7 @@ ttl_hours = 12
 
 [[source]]
 name = "svip-s域名榜"
+since = 3
 category = "domain"
 label = "svip-s优选"
 url = "https://raw.githubusercontent.com/svip-s/cloudflare_ip/main/domain.txt"
@@ -796,6 +828,7 @@ ttl_hours = 12
 
 [[source]]
 name = "877774三网"
+since = 3
 category = "domain"
 label = "877774三网"
 items = [
@@ -810,6 +843,7 @@ items = [
 
 [[source]]
 name = "468123三网"
+since = 3
 category = "domain"
 label = "468123三网"
 items = [
@@ -822,6 +856,7 @@ items = [
 
 [[source]]
 name = "Senflare三网"
+since = 3
 category = "domain"
 label = "Senflare三网"
 items = [
@@ -833,6 +868,7 @@ items = [
 
 [[source]]
 name = "甬哥维护"
+since = 3
 category = "domain"
 label = "甬哥维护"
 items = [
@@ -851,6 +887,7 @@ items = [
 
 [[source]]
 name = "20237737优选"
+since = 3
 category = "domain"
 label = "20237737优选"
 items = [
@@ -861,6 +898,7 @@ items = [
 
 [[source]]
 name = "19931110优选"
+since = 3
 category = "domain"
 label = "19931110优选"
 items = [
@@ -870,6 +908,7 @@ items = [
 
 [[source]]
 name = "longsays优选"
+since = 3
 category = "domain"
 label = "longsays优选"
 items = [
@@ -879,6 +918,7 @@ items = [
 
 [[source]]
 name = "VPS789榜单域名"
+since = 3
 category = "domain"
 label = "VPS789榜单域名"
 items = [
@@ -908,6 +948,7 @@ items = [
 
 [[source]]
 name = "其他维护域名"
+since = 3
 category = "domain"
 label = "其他维护域名"
 items = [
@@ -924,6 +965,7 @@ items = [
 
 [[source]]
 name = "CF官方域名"
+since = 3
 category = "domain"
 label = "CF官方域名"
 items = [
@@ -940,6 +982,7 @@ items = [
 
 [[source]]
 name = "企业官网"
+since = 3
 category = "domain"
 label = "企业官网"
 items = [
@@ -979,6 +1022,7 @@ items = [
 
 [[source]]
 name = "IP查询站"
+since = 3
 category = "domain"
 label = "IP查询站"
 items = [
@@ -994,6 +1038,7 @@ items = [
 
 [[source]]
 name = "亚洲企业站"
+since = 3
 category = "domain"
 label = "亚洲企业站"
 items = [
