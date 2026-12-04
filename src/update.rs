@@ -164,6 +164,9 @@ fn exe_path() -> Result<PathBuf> {
     .context("找不到当前可执行文件的位置")
 }
 
+/// 用专门的后缀，避免误删用户自己留的 `cfpick.old` 备份。
+const OLD_SUFFIX: &str = ".cfpick-old";
+
 fn sibling(exe: &Path, suffix: &str) -> PathBuf {
     let mut name = exe.file_name().unwrap_or_default().to_os_string();
     name.push(suffix);
@@ -191,7 +194,7 @@ pub fn replace_exe(exe: &Path, bin: &[u8]) -> Result<()> {
     }
     let done = if cfg!(windows) {
         // Windows 不能覆盖正在运行的文件，但可以改名：先把旧的挪开
-        let old = sibling(exe, ".old");
+        let old = sibling(exe, OLD_SUFFIX);
         let _ = std::fs::remove_file(&old);
         std::fs::rename(exe, &old).and_then(|_| {
             std::fs::rename(&tmp, exe).inspect_err(|_| {
@@ -209,9 +212,8 @@ pub fn replace_exe(exe: &Path, bin: &[u8]) -> Result<()> {
 
 /// 启动时清掉上次更新留下的旧文件（Windows 上更新时删不掉正在运行的自己）。
 pub fn cleanup_old() {
-    if let Ok(exe) = std::env::current_exe() {
-        let exe = exe.canonicalize().unwrap_or(exe);
-        let _ = std::fs::remove_file(sibling(&exe, ".old"));
+    if let (Ok(exe), true) = (exe_path(), cfg!(windows)) {
+        let _ = std::fs::remove_file(sibling(&exe, OLD_SUFFIX));
     }
 }
 
