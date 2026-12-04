@@ -4,6 +4,7 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 /// 发布版由 CI 写入版本号；本地 `cargo build` 的是 `x.y.z-dev`。
@@ -147,10 +148,20 @@ pub async fn apply(cfg: &Config, force: bool) -> Result<String> {
     if got != want {
         bail!("下载的文件校验不通过（可能没下完整），没有替换，请重试");
     }
-    let exe = std::env::current_exe().context("找不到当前可执行文件的位置")?;
-    let exe = exe.canonicalize().unwrap_or(exe);
-    replace_exe(&exe, &bin)?;
+    replace_exe(&exe_path()?, &bin)?;
     Ok(latest)
+}
+
+/// 可执行文件的位置，只在第一次调用时解析（启动时由 `cleanup_old` 触发）：
+/// Linux 上文件被替换后，`current_exe` 会变成带 ` (deleted)` 的路径。
+fn exe_path() -> Result<PathBuf> {
+    static EXE: OnceLock<Option<PathBuf>> = OnceLock::new();
+    EXE.get_or_init(|| {
+        let exe = std::env::current_exe().ok()?;
+        Some(exe.canonicalize().unwrap_or(exe))
+    })
+    .clone()
+    .context("找不到当前可执行文件的位置")
 }
 
 fn sibling(exe: &Path, suffix: &str) -> PathBuf {
