@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_SOURCES: &str = include_str!("../assets/sources.default.toml");
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 pub const FALLBACK_DOMAIN: &str = "speed.cloudflare.com";
 
 /// 所有可调参数，都有默认值，不调也能用。
@@ -315,6 +315,12 @@ impl DataDir {
                 if c.domain_count == 3 {
                     c.domain_count = d.domain_count;
                 }
+                c.schema = SCHEMA;
+                self.merge_new_default_sources()?;
+                self.save_config(&c)?;
+            }
+            // 内置来源有新增：补进用户的来源文件
+            if c.schema < SCHEMA {
                 c.schema = SCHEMA;
                 self.merge_new_default_sources()?;
                 self.save_config(&c)?;

@@ -92,7 +92,8 @@ ttl_hours = 2
 
 [[source]]
 name = "vps789-top20"
-category = "third"
+category = "domain"
+label = "VPS789优选"
 url = "https://vps789.com/openApi/cfIpTop20"
 ttl_hours = 2
 
@@ -211,6 +212,139 @@ category = "third"
 url = "https://raw.githubusercontent.com/XIU2/CloudflareSpeedTest/master/ip.txt"
 ttl_hours = 72
 
+[[source]]
+name = "bestcf-cfyes"
+category = "third"
+url = "https://bestcf.pages.dev/cfyes/ipv4.txt"
+ttl_hours = 2
+
+[[source]]
+name = "bestcf-vvhan"
+category = "third"
+url = "https://bestcf.pages.dev/vvhan/ipv4.txt"
+ttl_hours = 2
+
+[[source]]
+name = "bestcf-ircf"
+category = "third"
+url = "https://bestcf.pages.dev/ircf/ipv4.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-entryip"
+category = "third"
+url = "https://bestcf.pages.dev/entryip/50.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-gslege-DE"
+category = "third"
+url = "https://bestcf.pages.dev/gslege/DE.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-gslege-SG"
+category = "third"
+url = "https://bestcf.pages.dev/gslege/SG.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-gslege-US"
+category = "third"
+url = "https://bestcf.pages.dev/gslege/US.txt"
+ttl_hours = 6
+
+[[source]]
+name = "LancelotRar-top400"
+category = "third"
+url = "https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top400.txt"
+ttl_hours = 6
+
+[[source]]
+name = "einsitang-fastips"
+category = "third"
+url = "https://raw.githubusercontent.com/einsitang/my-fast-cf-ip/master/fastips.txt"
+ttl_hours = 6
+
+[[source]]
+name = "hubbylei-bestcf"
+category = "third"
+url = "https://raw.githubusercontent.com/hubbylei/bestcf/main/bestcf.txt"
+ttl_hours = 6
+
+[[source]]
+name = "yuanxiawan-cfip"
+category = "third"
+url = "https://raw.githubusercontent.com/yuanxiawan/cfipv4db/main/cfip.txt"
+ttl_hours = 6
+
+[[source]]
+name = "JieChaoCC-ipapi"
+category = "third"
+url = "https://raw.githubusercontent.com/JieChaoCC/cf-ip-auto/main/data/ipapi.txt"
+ttl_hours = 6
+
+[[source]]
+name = "ahang39-all"
+category = "third"
+url = "https://raw.githubusercontent.com/ahang39/router/main/all.txt"
+ttl_hours = 6
+
+[[source]]
+name = "NiREvil-v4"
+category = "third"
+url = "https://raw.githubusercontent.com/NiREvil/vless/main/sub/Cf-ipv4.json"
+ttl_hours = 12
+
+[[source]]
+name = "bestcf-cfyes-v6"
+category = "third"
+url = "https://bestcf.pages.dev/cfyes/ipv6.txt"
+ipv6 = true
+ttl_hours = 2
+
+[[source]]
+name = "bestcf-vvhan-v6"
+category = "third"
+url = "https://bestcf.pages.dev/vvhan/ipv6.txt"
+ipv6 = true
+ttl_hours = 2
+
+[[source]]
+name = "bestcf-nirevil-v6"
+category = "third"
+url = "https://bestcf.pages.dev/nirevil/ipv6.txt"
+ipv6 = true
+ttl_hours = 6
+
+[[source]]
+name = "IPDB-bestcf-v6"
+category = "third"
+url = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestCF/bestcfv6.txt"
+ipv6 = true
+ttl_hours = 6
+
+[[source]]
+name = "090227-api-cmcc-v6"
+category = "third"
+url = "https://addressesapi.090227.xyz/cmcc-ipv6"
+ipv6 = true
+ttl_hours = 2
+
+[[source]]
+name = "cmliu-v6"
+category = "third"
+url = "https://raw.githubusercontent.com/cmliu/WorkerVless2sub/main/addressesipv6api.txt"
+ipv6 = true
+ttl_hours = 24
+
+[[source]]
+name = "NiREvil-v6"
+category = "third"
+url = "https://raw.githubusercontent.com/NiREvil/vless/main/sub/Cf-ipv6.json"
+ipv6 = true
+ttl_hours = 12
+
 # ───────────── 反代 IP（不在 CF 网段，需通过验证） ─────────────
 [[source]]
 name = "ipdb-proxy"
@@ -247,6 +381,48 @@ name = "KafeMars-US"
 category = "proxy"
 url = "https://raw.githubusercontent.com/KafeMars/best-ips-domains/main/US_IP4"
 ttl_hours = 12
+
+[[source]]
+name = "bestcf-tiancheng"
+category = "proxy"
+url = "https://bestcf.pages.dev/tiancheng/mini.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-tiancheng2"
+category = "proxy"
+url = "https://bestcf.pages.dev/tiancheng2/mini.txt"
+ttl_hours = 6
+
+[[source]]
+name = "svip-s-full"
+category = "proxy"
+url = "https://raw.githubusercontent.com/svip-s/cloudflare_ip/main/full_ips.txt"
+ttl_hours = 6
+
+[[source]]
+name = "skfoa-cf"
+category = "proxy"
+url = "https://raw.githubusercontent.com/skfoa/tg-proxy-fetcher/main/data/cf_ips.txt"
+ttl_hours = 6
+
+[[source]]
+name = "skfoa-proxyip"
+category = "proxy"
+url = "https://raw.githubusercontent.com/skfoa/tg-proxy-fetcher/main/data/proxyip.txt"
+ttl_hours = 6
+
+[[source]]
+name = "Xiaobei09-premium"
+category = "proxy"
+url = "https://raw.githubusercontent.com/Xiaobei09/proxyip/main/data/valid/all_premium.txt"
+ttl_hours = 6
+
+[[source]]
+name = "Xiaobei09-cn-stable"
+category = "proxy"
+url = "https://raw.githubusercontent.com/Xiaobei09/proxyip/main/data/valid/all_cn4_rep_stable.txt"
+ttl_hours = 6
 
 # ───────────── 优选域名 ─────────────
 # 每个域名一条：解析出的 IP 一起参测，通过后域名本身进输出，标注用 label。
@@ -603,3 +779,300 @@ name = "Zendesk"
 category = "domain"
 label = "Zendesk"
 items = ["www.zendesk.com"]
+
+[[source]]
+name = "LancelotRar域名榜"
+category = "domain"
+label = "LancelotRar优选"
+url = "https://raw.githubusercontent.com/LancelotRar/best-cf-domains/main/best-cf-domain.txt"
+ttl_hours = 12
+
+[[source]]
+name = "svip-s域名榜"
+category = "domain"
+label = "svip-s优选"
+url = "https://raw.githubusercontent.com/svip-s/cloudflare_ip/main/domain.txt"
+ttl_hours = 12
+
+[[source]]
+name = "877774三网"
+category = "domain"
+label = "877774三网"
+items = [
+    "ct.877774.xyz",
+    "cu.877774.xyz",
+    "cmcc.877774.xyz",
+    "asia.877774.xyz",
+    "na.877774.xyz",
+    "eur.877774.xyz",
+    "cf.877771.xyz",
+]
+
+[[source]]
+name = "468123三网"
+category = "domain"
+label = "468123三网"
+items = [
+    "cf.468123.xyz",
+    "cloudflare.468123.xyz",
+    "china-telecom.cname.cloudflare.468123.xyz",
+    "china-unicom.cname.cloudflare.468123.xyz",
+    "china-mobile.cname.cloudflare.468123.xyz",
+]
+
+[[source]]
+name = "Senflare三网"
+category = "domain"
+label = "Senflare三网"
+items = [
+    "cloudflare.seeck.cn",
+    "ctcc.cloudflare.seeck.cn",
+    "cucc.cloudflare.seeck.cn",
+    "cmcc.cloudflare.seeck.cn",
+]
+
+[[source]]
+name = "甬哥维护"
+category = "domain"
+label = "甬哥维护"
+items = [
+    "yg1.ygkkk.dpdns.org",
+    "yg3.ygkkk.dpdns.org",
+    "yg4.ygkkk.dpdns.org",
+    "yg5.ygkkk.dpdns.org",
+    "yg6.ygkkk.dpdns.org",
+    "yg7.ygkkk.dpdns.org",
+    "yg8.ygkkk.dpdns.org",
+    "yg9.ygkkk.dpdns.org",
+    "yg11.ygkkk.dpdns.org",
+    "yg12.ygkkk.dpdns.org",
+    "yg13.ygkkk.dpdns.org",
+]
+
+[[source]]
+name = "20237737优选"
+category = "domain"
+label = "20237737优选"
+items = [
+    "cfyx.aliyun.20237737.xyz",
+    "cfyx.dnspod.20237737.xyz",
+    "ctsg.cfyx.aliyun.20237737.xyz",
+]
+
+[[source]]
+name = "19931110优选"
+category = "domain"
+label = "19931110优选"
+items = [
+    "cloudflare.19931110.xyz",
+    "1.cloudflare.19931110.xyz",
+]
+
+[[source]]
+name = "longsays优选"
+category = "domain"
+label = "longsays优选"
+items = [
+    "cf.v8.longsays.com",
+    "cf1.v8.longsays.com",
+]
+
+[[source]]
+name = "VPS789榜单域名"
+category = "domain"
+label = "VPS789榜单域名"
+items = [
+    "ip.skk.moe",
+    "skk.moe",
+    "cfyx.qdqqd.com",
+    "cf.777791.xyz",
+    "cfplus.255520.xyz",
+    "cf.xreak.top",
+    "cf.553314.xyz",
+    "youxuan.cf.123456.xyz",
+    "harbor58.cf.123456.xyz",
+    "comet57.cf.090227.xyz",
+    "yx.ars.cc.cd",
+    "cf.legspcpd.top",
+    "cf.qq.ms",
+    "cmcc.vvvv.ee",
+    "cf-cname.xingpingcn.top",
+    "cdn.2x.nz",
+    "cdn.7zz.cn",
+    "cdn.jwcmdr.top",
+    "cdn1.jwcmdr.top",
+    "yong.m123.org",
+    "cdnjs.loli.net",
+    "i.loli.net",
+]
+
+[[source]]
+name = "其他维护域名"
+category = "domain"
+label = "其他维护域名"
+items = [
+    "cf.vvhan.com",
+    "cfip.1323123.xyz",
+    "cloudflare-ip.mofashi.ltd",
+    "cf.345673.xyz",
+    "fn.130519.xyz",
+    "nrtcfdns.zone.id",
+    "cdn.tzpro.xyz",
+    "cnamefuckxxs.yuchen.icu",
+    "cdntest.yuchen.icu",
+]
+
+[[source]]
+name = "CF官方域名"
+category = "domain"
+label = "CF官方域名"
+items = [
+    "cloudflare.dev",
+    "cloudflare.net",
+    "cloudflare.tv",
+    "cloudflare-ech.com",
+    "cloudflare-eth.com",
+    "cdnjs.com",
+    "pages.dev",
+    "workers.dev",
+    "r2.dev",
+]
+
+[[source]]
+name = "企业官网"
+category = "domain"
+label = "企业官网"
+items = [
+    "shopify.com",
+    "cookiebot.com",
+    "bluehost.com",
+    "jimdo.com",
+    "sage.com",
+    "onetrust.com",
+    "investor.apple.com",
+    "store.epicgames.com",
+    "www.epicgames.com",
+    "www.speedtest.net",
+    "www.decathlon.com",
+    "www.asda.com",
+    "www.allianz.com",
+    "serviceshub.samsclub.com",
+    "mycareer.verizon.com",
+    "www.tpg.com",
+    "www.pcmag.com",
+    "www.postman.com",
+    "www.npmjs.com",
+    "npmjs.com",
+    "redis.io",
+    "tailwindcss.com",
+    "w3.org",
+    "dx.doi.org",
+    "codeforces.com",
+    "mvnrepository.com",
+    "packtpub.com",
+    "gamebanana.com",
+    "warframe.market",
+    "www.ventusky.com",
+    "fbi.gov",
+    "gur.gov.ua",
+]
+
+[[source]]
+name = "IP查询站"
+category = "domain"
+label = "IP查询站"
+items = [
+    "whatismyipaddress.com",
+    "www.ipaddress.my",
+    "www.ipchicken.com",
+    "iplocation.io",
+    "www.whoer.net",
+    "db-ip.com",
+    "iphey.com",
+    "ping.pe",
+]
+
+[[source]]
+name = "亚洲企业站"
+category = "domain"
+label = "亚洲企业站"
+items = [
+    "104.com.tw",
+    "52pojie.org",
+    "70mai.store",
+    "advantech.com",
+    "allot.com",
+    "batdongsan.com.vn",
+    "camperandnicholsons.com",
+    "chotot.com",
+    "citysuper.com.hk",
+    "converse.co.jp",
+    "crocs.com.vn",
+    "cyberport.com.hk",
+    "decathlon.qa",
+    "deepin.org",
+    "diesel.co.jp",
+    "doosan.com",
+    "drivewealth.com",
+    "edion.co.jp",
+    "foodpanda.hk",
+    "fossilchina.cn",
+    "guardian.com.vn",
+    "hongkongairport.com",
+    "ir.yuntongxun.com",
+    "jebsen.com",
+    "jobsdb.com",
+    "lac.com.tw",
+    "leyun.cloud",
+    "locknlock.vn",
+    "news.cathaypacific.com",
+    "newsmarket.com.tw",
+    "pfizer.com.hk",
+    "polestar.com",
+    "qnb.com",
+    "ralphlauren.com.sg",
+    "sasa.com",
+    "shop.glico.com",
+    "shopback.com.tw",
+    "starbucks.qa",
+    "store.sony.com.sg",
+    "tomleemusic.com.hk",
+    "ubuntu.com.cn",
+    "uplus.co.kr",
+    "vinhomes.vn",
+    "www.aeon.com.hk",
+    "www.aeon.info",
+    "www.airasia.com",
+    "www.airpremia.com",
+    "www.allianz.co.id",
+    "www.allianz.co.th",
+    "www.allianz.com.my",
+    "www.bathandbodyworks.co.th",
+    "www.bitkub.com",
+    "www.bumrungrad.com",
+    "www.buy123.com.tw",
+    "www.caritas.org.hk",
+    "www.dbs.com",
+    "www.hthkh.com",
+    "www.hyundai.com",
+    "www.kia.com",
+    "www.kingpower.com",
+    "www.lacoste.qa",
+    "www.minorhotels.com",
+    "www.mizuno.com",
+    "www.mlb-korea.com",
+    "www.mplus.org.hk",
+    "www.nike.qa",
+    "www.nokair.com",
+    "www.ooredoo.qa",
+    "www.pcone.com.tw",
+    "www.razer.com",
+    "www.samsungbiologics.com",
+    "www.stheadline.com",
+    "www.toysrus.co.th",
+    "www.transunion.hk",
+    "www.vexere.com",
+    "www.victoriassecretbeauty.co.th",
+    "www.yata.hk",
+    "yesstyle.com",
+]
