@@ -55,6 +55,8 @@ pub struct Check {
     pub available: bool,
     /// 当前是本地编译的版本
     pub dev: bool,
+    /// 这个平台有预编译版本，可以自动更新
+    pub supported: bool,
 }
 
 fn client(cfg: &Config) -> reqwest::Client {
@@ -126,6 +128,7 @@ pub async fn check(cfg: &Config) -> Result<Check> {
         current: VERSION.to_string(),
         available: is_newer(&latest, VERSION),
         dev: parse_version(VERSION).is_none(),
+        supported: asset_name().is_some(),
         latest,
     })
 }

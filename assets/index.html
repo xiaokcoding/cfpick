@@ -539,6 +539,7 @@ $('#upd').onclick=async()=>{
   try{
     const c=await api('/api/update');
     if(!c.available){ toast('已经是最新版本（'+c.current+'）'); return }
+    if(!c.supported){ alert(`有新版本 ${c.latest}，但只发布 Windows x64 的预编译版本，这个系统请用 git pull && cargo build --release 更新。`); return }
     if(!confirm(`有新版本 ${c.latest}（当前 ${c.current}${c.dev?'，本地编译':''}）。现在下载并更新？`)) return;
     b.textContent='下载中…';
     const r=await api('/api/update',{});

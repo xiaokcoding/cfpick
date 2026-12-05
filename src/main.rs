@@ -265,6 +265,10 @@ async fn real_main() -> Result<()> {
             let cfg = dir.load_config()?;
             let c = cfpick::update::check(&cfg).await?;
             println!("当前版本：{}\n最新版本：{}", c.current, c.latest);
+            if c.available && !c.supported {
+                println!("有新版本，但只发布 Windows x64 的预编译版本，这个平台请用 git pull && cargo build --release 更新");
+                return Ok(());
+            }
             if check {
                 println!(
                     "{}",
