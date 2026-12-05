@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_SOURCES: &str = include_str!("../assets/sources.default.toml");
-pub const SCHEMA: u32 = 2;
+pub const SCHEMA: u32 = 3;
 pub const FALLBACK_DOMAIN: &str = "speed.cloudflare.com";
 
 /// 所有可调参数，都有默认值，不调也能用。
@@ -242,8 +242,14 @@ pub struct Source {
     pub ttl_hours: f64,
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// 内置清单专用：该来源从哪个配置版本开始加入（或改了分类），升级时只补这些。
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub since: u32,
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -316,12 +322,20 @@ impl DataDir {
                     c.domain_count = d.domain_count;
                 }
                 c.schema = SCHEMA;
-                self.merge_new_default_sources()?;
+                self.merge_new_default_sources(None)?;
+                self.save_config(&c)?;
+            }
+            // 内置来源有新增：补进用户的来源文件
+            if c.schema < SCHEMA {
+                self.merge_new_default_sources(Some(c.schema))?;
+                c.schema = SCHEMA;
                 self.save_config(&c)?;
             }
             c
         } else {
             let c = Config::default();
+            // 只有来源文件、没有配置文件：来源文件可能是旧版留下的
+            self.merge_new_default_sources(None)?;
             self.save_config(&c)?;
             c
         };
@@ -343,13 +357,29 @@ impl DataDir {
         Ok(f.source)
     }
     /// 升级后把新增的内置来源补进用户的来源文件（已有的、改过的都不动）。
-    fn merge_new_default_sources(&self) -> Result<()> {
+    /// `from` 是升级前的配置版本：只补这之后加入的来源，用户删掉的旧来源不会回来；
+    /// `None` 表示版本未知，内置清单里缺的都补。
+    fn merge_new_default_sources(&self, from: Option<u32>) -> Result<()> {
         if !self.sources_path().exists() {
             return Ok(());
         }
         let mut mine = self.load_sources()?;
-        let before = mine.len();
-        for d in default_sources() {
+        let before = mine.clone();
+        for mut d in default_sources() {
+            let fresh = from.is_some_and(|f| d.since > f);
+            if from.is_some() && !fresh {
+                continue;
+            }
+            d.since = 0;
+            // 同名同地址的内置来源在新版本改了分类：跟着改
+            if let Some(m) = mine
+                .iter_mut()
+                .find(|m| fresh && m.name == d.name && !d.url.is_empty() && m.url == d.url)
+            {
+                m.category = d.category;
+                m.label = d.label;
+                continue;
+            }
             let dup = mine.iter().any(|m| {
                 m.name == d.name
                     || (!d.url.is_empty() && m.url == d.url)
@@ -359,7 +389,7 @@ impl DataDir {
                 mine.push(d);
             }
         }
-        if mine.len() != before {
+        if mine != before {
             self.save_sources(&mine)?;
         }
         Ok(())
@@ -430,5 +460,49 @@ mod tests {
         assert_eq!(toml::from_str::<Config>(&s).unwrap(), c);
         let partial: Config = toml::from_str("domain = \"x.com\"\nports = [443, 2053]").unwrap();
         assert_eq!(partial.total, 50);
+    }
+
+    fn upgraded(schema_line: &str, sources: &str) -> Vec<Source> {
+        let tmp = std::env::temp_dir().join(format!(
+            "cfpick-test-{}-{}",
+            std::process::id(),
+            sources.len() + schema_line.len()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let dir = DataDir::resolve(Some(tmp.clone())).unwrap();
+        std::fs::write(dir.config_path(), schema_line).unwrap();
+        std::fs::write(dir.sources_path(), sources).unwrap();
+        assert_eq!(dir.load_config().unwrap().schema, SCHEMA);
+        let out = dir.load_sources().unwrap();
+        let _ = std::fs::remove_dir_all(&tmp);
+        out
+    }
+
+    #[test]
+    fn upgrade_adds_only_new_sources() {
+        // 用户在版本 2 时只留了两条：一条旧内置、一条分类已过时的 vps789-top20
+        let mine = r#"
+[[source]]
+name = "uouin"
+category = "third"
+url = "https://api.uouin.com/cloudflare.html"
+
+[[source]]
+name = "vps789-top20"
+category = "third"
+url = "https://vps789.com/openApi/cfIpTop20"
+"#;
+        let s = upgraded("schema = 2\n", mine);
+        assert!(s.iter().any(|x| x.name == "LancelotRar-top400"));
+        assert!(
+            s.iter().all(|x| x.name != "hostmonit"),
+            "删掉的旧来源不该回来"
+        );
+        let v = s.iter().find(|x| x.name == "vps789-top20").unwrap();
+        assert_eq!(v.category, Category::Domain);
+        assert!(s.iter().all(|x| x.since == 0));
+        // 已是当前版本：不动
+        assert_eq!(upgraded(&format!("schema = {SCHEMA}\n"), mine).len(), 2);
     }
 }

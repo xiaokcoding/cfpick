@@ -439,6 +439,7 @@ pub async fn run(
             ipv6: false,
             ttl_hours: 0.0,
             enabled: true,
+            since: 0,
         },
         items: cfg.manual.iter().filter_map(|s| parse_item(s)).collect(),
         ports: crate::sources::extract_ports(&cfg.manual.join("\n")),
