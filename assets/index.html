@@ -467,7 +467,9 @@ function onEvent(e){
     load().then(()=>{ if(!e.ok) renderAlerts(e.error==='已取消'?'已取消，下面是之前的结果。':'测试失败：'+e.error); else toast('测试完成'); });
   }
 }
+let RUNNING=false;
 function setRunning(on){
+  RUNNING=on;
   $('#go').disabled=on; $('#go').textContent=on?'测试中…':'开始测试'; $('#stop').classList.toggle('hide',!on);
   if(on) $('#progress').classList.remove('hide');
 }
@@ -532,6 +534,7 @@ $('#dlgok').onclick=async()=>{
 $('#srcreset').onclick=async()=>{ if(!confirm('恢复为内置来源清单？你添加和修改的来源会丢失。')) return; await api('/api/sources/reset',{}); await load(); toast('已恢复') };
 
 $('#upd').onclick=async()=>{
+  if(RUNNING){ toast('正在测试，等测试结束后再更新'); return }
   const b=$('#upd'); b.disabled=true; b.textContent='检查中…';
   try{
     const c=await api('/api/update');

@@ -34,10 +34,6 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, asset: cfpick-linux-x86_64 }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: cfpick-linux-aarch64 }
-          - { os: macos-latest, target: aarch64-apple-darwin, asset: cfpick-macos-aarch64 }
-          - { os: macos-latest, target: x86_64-apple-darwin, asset: cfpick-macos-x86_64 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: cfpick-windows-x86_64.exe }
     runs-on: ${{ matrix.os }}
     steps:
@@ -48,8 +44,6 @@ jobs:
           base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*/\1/p' Cargo.toml | head -1)
           echo "CFPICK_VERSION=$base.${{ github.run_number }}" >> "$GITHUB_ENV"
       - run: rustup target add ${{ matrix.target }}
-      - if: contains(matrix.target, 'musl')
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}

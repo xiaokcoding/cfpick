@@ -28,10 +28,6 @@ fn base_url() -> String {
 /// 当前平台对应的发布文件名；没有预编译版本的平台返回 None。
 pub fn asset_name() -> Option<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("linux", "x86_64") => Some("cfpick-linux-x86_64"),
-        ("linux", "aarch64") => Some("cfpick-linux-aarch64"),
-        ("macos", "x86_64") => Some("cfpick-macos-x86_64"),
-        ("macos", "aarch64") => Some("cfpick-macos-aarch64"),
         ("windows", "x86_64") => Some("cfpick-windows-x86_64.exe"),
         _ => None,
     }
@@ -150,7 +146,7 @@ fn hex(bytes: &[u8]) -> String {
 pub async fn apply(cfg: &Config, force: bool) -> Result<String> {
     let name = asset_name().with_context(|| {
         format!(
-            "这个平台（{} {}）没有预编译版本，请用 git pull && cargo build --release 更新",
+            "只发布 Windows x64 的预编译版本，这个平台（{} {}），请用 git pull && cargo build --release 更新",
             std::env::consts::OS,
             std::env::consts::ARCH
         )

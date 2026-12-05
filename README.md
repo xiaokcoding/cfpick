@@ -12,7 +12,7 @@ mfa.gov.ua:443#乌克兰外交部
 
 ## 使用
 
-到 [Releases](https://github.com/xiaokcoding/cfpick/releases/latest) 下载对应系统的可执行文件（Windows x64、macOS Intel / Apple 芯片、Linux x64 / arm64），或自己编译：`cargo build --release`。
+到 [Releases](https://github.com/xiaokcoding/cfpick/releases/latest) 下载 Windows x64 的可执行文件；其他系统自己编译：`cargo build --release`。
 
 ```bash
 cfpick                         # 打开本地网页界面 http://127.0.0.1:8787
@@ -100,7 +100,7 @@ cfpick update                  # 更新到最新版本；--check 只检查不下
 
 ## 更新
 
-每次合并到 main 都会自动编译并发布新版本。`cfpick update`（或网页右上角的“检查更新”）会下载当前系统的可执行文件、校验 SHA-256 后替换自身，数据目录不动；正在运行的 cfpick 重启后生效。下载走 `fetch_proxy`（如果设置了）。
+每次合并到 main 都会自动编译并发布新版本（只有 Windows x64）。`cfpick update`（或网页右上角的“检查更新”）会下载最新的可执行文件、校验 SHA-256 后替换自身，数据目录不动；正在运行的 cfpick 重启后生效。下载走 `fetch_proxy`（如果设置了）。
 
 自己编译的版本显示为 `x.y.z-dev`，更新后会换成发布版；想继续用源码就 `git pull && cargo build --release`，不需要删目录。
 
