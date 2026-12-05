@@ -265,17 +265,15 @@ async fn real_main() -> Result<()> {
             let cfg = dir.load_config()?;
             let c = cfpick::update::check(&cfg).await?;
             println!("当前版本：{}\n最新版本：{}", c.current, c.latest);
-            if c.available && !c.supported {
-                println!("有新版本，但只发布 Windows x64 的预编译版本，这个平台请用 git pull && cargo build --release 更新");
-                return Ok(());
-            }
             if check {
                 println!(
                     "{}",
-                    if c.available {
+                    if !c.available {
+                        "已经是最新版本"
+                    } else if c.supported {
                         "有新版本，执行 cfpick update 更新"
                     } else {
-                        "已经是最新版本"
+                        "有新版本，但只发布 Windows x64 的预编译版本，这个平台请用 git pull && cargo build --release 更新"
                     }
                 );
                 return Ok(());
@@ -284,7 +282,9 @@ async fn real_main() -> Result<()> {
                 println!("已经是最新版本");
                 return Ok(());
             }
-            println!("正在下载…");
+            if c.supported {
+                println!("正在下载…");
+            }
             let v = cfpick::update::apply(&cfg, force).await?;
             println!("已更新到 {v}。如果 cfpick 正在运行，重启后生效。");
             Ok(())
