@@ -7,4 +7,5 @@ pub mod output;
 pub mod probe;
 pub mod sources;
 pub mod store;
+pub mod update;
 pub mod web;
