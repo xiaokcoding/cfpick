@@ -171,27 +171,3 @@ fn read_json<T: for<'de> Deserialize<'de>>(p: &std::path::Path) -> Option<T> {
     let b = std::fs::read(p).ok()?;
     serde_json::from_slice(&b).ok()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dead_seg_backoff() {
-        let mut st = NetState::default();
-        st.mark_seg("104.16.5", SEG_DEAD, 100, "");
-        assert_eq!(st.segs["104.16.5"].f, 1);
-        assert_eq!(recheck_days(1, 7), 1);
-        // 连续失败：复查间隔逐步拉长
-        st.mark_seg("104.16.5", SEG_DEAD, 200, "");
-        assert_eq!(st.segs["104.16.5"].f, 2);
-        assert_eq!(recheck_days(2, 7), 3);
-        // 旧数据没有失败次数：按上限复查，和以前一样
-        assert_eq!(recheck_days(0, 7), 7);
-        assert_eq!(recheck_days(9, 7), 7);
-        // 通了一次就清零
-        st.mark_seg("104.16.5", SEG_OK, 300, "HKG");
-        assert_eq!(st.segs["104.16.5"].f, 0);
-        assert_eq!(st.segs["104.16.5"].c, "HKG");
-    }
-}

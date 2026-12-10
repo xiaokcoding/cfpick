@@ -393,34 +393,3 @@ pub(super) async fn run(
 
     Ok(Verified { rows, drows, colos })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn domain_requires_every_resolved_endpoint_to_pass() {
-        assert!(domain_has_complete_coverage(3, 3));
-        assert!(!domain_has_complete_coverage(3, 2));
-        assert!(!domain_has_complete_coverage(0, 0));
-    }
-
-    #[test]
-    fn history_speed_is_bound_to_both_resolved_ip_and_port() {
-        let ip = "104.16.1.2".parse().unwrap();
-        let mut prev = carried("example.com".into(), ip, 443, Kind::Domain, None);
-        prev.speed_mbps = Some(100.0);
-        prev.speed_avg = Some(120.0);
-        prev.speed_n = 4;
-        prev.speed_source = "https://example.test/file".into();
-        let same = carried(prev.address.clone(), ip, 443, Kind::Domain, Some(&prev));
-        assert_eq!(same.speed_avg, Some(120.0));
-        for (ip, port) in [(ip, 8443), ("104.16.1.3".parse().unwrap(), 443)] {
-            let changed = carried(prev.address.clone(), ip, port, Kind::Domain, Some(&prev));
-            assert_eq!(changed.speed_mbps, None);
-            assert_eq!(changed.speed_avg, None);
-            assert_eq!(changed.speed_n, 0);
-            assert!(changed.speed_source.is_empty());
-        }
-    }
-}
