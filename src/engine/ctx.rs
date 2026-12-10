@@ -7,7 +7,6 @@ use crate::probe::{Prober, SpeedUrl};
 use crate::sources::{fetch_all, Fetched};
 use crate::store::NetState;
 use anyhow::{bail, Result};
-use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 /// 全程共享的东西：输入、进度上报、该网络的历史、统计。阶段自己的产物通过参数和返回值交接，不放这里。
@@ -17,7 +16,7 @@ pub(super) struct Ctx<'a> {
     pub rep: &'a Reporter,
     /// 清洗过的配置副本，本次运行内不再变。
     pub cfg: Config,
-    /// 带着本次绑定（测试时还带重定向）的探测器。
+    /// 带着本次绑定的探测器。
     pub prober: Prober,
     /// 验证用的域名；没填自定义域名时是测速站。
     pub host: String,
@@ -45,14 +44,12 @@ pub(super) struct Ctx<'a> {
 }
 
 /// 阶段 0：校验参数，并行识别网络、检测代理、抓取来源，加载该网络的历史并决定全量扫还是日常复测。
-/// `redirect` 是测试用的：把所有探测连接重定向到这个地址。
 pub(super) async fn prepare<'a>(
     dir: &'a DataDir,
     cfg: &Config,
     sources: &[Source],
     opts: &'a RunOpts,
     rep: &'a Reporter,
-    redirect: Option<SocketAddr>,
 ) -> Result<Ctx<'a>> {
     let t0 = Instant::now();
     let started = now();
@@ -78,10 +75,6 @@ pub(super) async fn prepare<'a>(
     let prober = match Prober::new().with_bind(&cfg.bind) {
         Ok(p) => p,
         Err(e) => bail!("「强制直连」设置无效：{e}"),
-    };
-    let prober = match redirect {
-        Some(a) => prober.with_redirect(a),
-        None => prober,
     };
     if !cfg.bind.is_empty() {
         rep.info(format!("强制直连：探测连接绑定到 {}", cfg.bind));

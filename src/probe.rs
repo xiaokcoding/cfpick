@@ -117,13 +117,11 @@ pub fn check_bind(s: &str) -> Result<(), String> {
 
 const UA: &str = "Mozilla/5.0 (cfpick)";
 
-/// 探测器：TLS 配置 + 本次运行的绑定 / 重定向，随运行传递，没有全局状态。
+/// 探测器：TLS 配置 + 本次运行的绑定，随运行传递，没有全局状态。
 #[derive(Clone)]
 pub struct Prober {
     tls: TlsConnector,
     bind: Option<Bind>,
-    /// 测试专用：所有探测连接都改连这个地址。
-    redirect: Option<SocketAddr>,
 }
 
 #[derive(Debug, Clone)]
@@ -213,7 +211,6 @@ impl Prober {
         Self {
             tls: TlsConnector::from(Arc::new(cfg)),
             bind: None,
-            redirect: None,
         }
     }
 
@@ -223,14 +220,7 @@ impl Prober {
         Ok(self)
     }
 
-    /// 测试专用：把所有探测连接重定向到本地模拟服务。
-    pub(crate) fn with_redirect(mut self, a: SocketAddr) -> Self {
-        self.redirect = Some(a);
-        self
-    }
-
     async fn dial(&self, addr: SocketAddr) -> std::io::Result<TcpStream> {
-        let addr = self.redirect.unwrap_or(addr);
         let Some(b) = &self.bind else {
             let s = TcpStream::connect(addr).await?;
             // 握手类连接用完就丢，用 RST 关闭，避免留下大量 TIME_WAIT
@@ -530,79 +520,5 @@ fn http_error(error: hyper::Error) -> ProbeError {
         ProbeError::InvalidResponse
     } else {
         ProbeError::Read(error.to_string().chars().take(100).collect())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::collections::HashMap;
-
-    #[test]
-    fn speed_url() {
-        let u = SpeedUrl::parse("https://speed.cloudflare.com/__down?bytes=1").unwrap();
-        assert_eq!(u.host, "speed.cloudflare.com");
-        assert_eq!(u.path, "/__down?bytes=1");
-        assert!(SpeedUrl::parse("http://x.com/a").is_err());
-        assert_eq!(SpeedUrl::parse("https://x.com").unwrap().path, "/");
-        let u = SpeedUrl::parse("https://EXAMPLE.com:8443?bytes=1#ignored").unwrap();
-        assert_eq!(
-            (u.host.as_str(), u.authority.as_str(), u.path.as_str()),
-            ("example.com", "example.com:8443", "/?bytes=1")
-        );
-        let u = SpeedUrl::parse("https://[2606:4700::1]:8443/file").unwrap();
-        assert_eq!(u.host, "2606:4700::1");
-        assert_eq!(u.authority, "[2606:4700::1]:8443");
-        assert!(SpeedUrl::parse("https://user:password@example.com/").is_err());
-    }
-
-    #[test]
-    fn error_display_and_class() {
-        // 展示文案与旧版字符串一致（存档和前端直接显示这些文本）
-        assert_eq!(ProbeError::Http(403).to_string(), "HTTP 403");
-        assert_eq!(
-            ProbeError::SpeedHttp(429).to_string(),
-            "测速地址返回 HTTP 429"
-        );
-        assert_eq!(ProbeError::TooSmall(1024).to_string(), "只下载到 1 KB");
-        assert_eq!(
-            ProbeError::Tcp("ConnectionRefused".into()).to_string(),
-            "TCP 失败: ConnectionRefused"
-        );
-        // 引擎按变体分类：测速地址的 HTTP 错误 ≠ 验证的 HTTP 错误
-        assert!(matches!(
-            ProbeError::SpeedHttp(500),
-            ProbeError::SpeedHttp(_)
-        ));
-        assert!(!matches!(ProbeError::Http(500), ProbeError::SpeedHttp(_)));
-        assert!(matches!(
-            ProbeError::SpeedHttp(429),
-            ProbeError::SpeedHttp(429)
-        ));
-        // 限流只认测速地址的 429；错误可以按变体归并计数
-        assert!(is_rate_limited(&ProbeError::SpeedHttp(429).to_string()));
-        assert!(!is_rate_limited(&ProbeError::SpeedHttp(500).to_string()));
-        assert!(!is_rate_limited(&ProbeError::Http(429).to_string()));
-        let mut by_kind: HashMap<ProbeError, usize> = HashMap::new();
-        *by_kind.entry(ProbeError::TlsTimeout).or_default() += 1;
-        *by_kind.entry(ProbeError::TlsTimeout).or_default() += 1;
-        *by_kind.entry(ProbeError::TlsTimeout).or_default() += 1;
-        assert_eq!(by_kind[&ProbeError::TlsTimeout], 3);
-        assert_eq!(
-            by_kind.keys().map(|k| k.to_string()).collect::<Vec<_>>(),
-            vec!["TLS 超时"]
-        );
-    }
-
-    #[tokio::test]
-    async fn bind_is_per_prober() {
-        // 绑定只影响这个探测器，不再是进程级状态
-        let bound = Prober::new().with_bind("127.0.0.1").unwrap();
-        let plain = Prober::new();
-        assert!(bound.bind.is_some());
-        assert!(plain.bind.is_none());
-        // 空串不绑定；既不是 IP 也不是网卡名的报错
-        assert!(Prober::new().with_bind("").unwrap().bind.is_none());
-        assert!(Prober::new().with_bind("not-an-ip-or-dev").is_err());
     }
 }

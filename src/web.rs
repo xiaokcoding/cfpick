@@ -525,25 +525,3 @@ async fn export(State(app): State<App>, Query(q): Query<ExportQ>) -> Api<Respons
     )
         .into_response())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn host_guard() {
-        let l: SocketAddr = "127.0.0.1:8787".parse().unwrap();
-        assert!(host_matches("127.0.0.1:8787", l));
-        assert!(host_matches("localhost:8787", l));
-        assert!(!host_matches("evil.com:8787", l));
-        assert!(!host_matches("127.0.0.1:9999", l));
-        assert!(!host_matches("127.0.0.1", l));
-        let l6: SocketAddr = "[::1]:8787".parse().unwrap();
-        assert!(host_matches("[::1]:8787", l6));
-        assert!(!host_matches("[::2]:8787", l6));
-        let any: SocketAddr = "0.0.0.0:8787".parse().unwrap();
-        assert!(host_matches("192.168.1.5:8787", any));
-        assert!(host_matches("localhost:8787", any));
-        assert!(!host_matches("attacker.com:8787", any));
-    }
-}

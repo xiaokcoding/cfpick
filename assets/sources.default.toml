@@ -477,17 +477,96 @@ url = "https://raw.githubusercontent.com/skfoa/tg-proxy-fetcher/main/data/proxyi
 ttl_hours = 6
 
 [[source]]
-name = "Xiaobei09-premium"
-since = 3
-category = "proxy"
-url = "https://raw.githubusercontent.com/Xiaobei09/proxyip/main/data/valid/all_premium.txt"
+name = "YiMing918-extra"
+since = 5
+category = "third"
+url = "https://raw.githubusercontent.com/YiMing918/ym-cfip/main/data/extra.txt"
 ttl_hours = 6
 
 [[source]]
-name = "Xiaobei09-cn-stable"
-since = 3
+name = "beiye935-v4"
+since = 5
+category = "third"
+url = "https://raw.githubusercontent.com/beiye935/youxuanip/main/ipv4.txt"
+ttl_hours = 12
+
+[[source]]
+name = "chris202010-ip"
+since = 5
+category = "third"
+url = "https://raw.githubusercontent.com/chris202010/yxym/main/ip.txt"
+ttl_hours = 6
+
+[[source]]
+name = "Coolapk-ip"
+since = 5
+category = "third"
+url = "https://raw.githubusercontent.com/Coolapk-Code9527/Cloudflare-IP/main/ip.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-wetest"
+since = 5
+category = "third"
+url = "https://bestcf.pages.dev/wetest/ipv4.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-gslege-JP"
+since = 5
+category = "third"
+url = "https://bestcf.pages.dev/gslege/JP.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-gslege-NL"
+since = 5
+category = "third"
+url = "https://bestcf.pages.dev/gslege/NL.txt"
+ttl_hours = 6
+
+[[source]]
+name = "YiMing918-v6"
+since = 5
+category = "third"
+url = "https://raw.githubusercontent.com/YiMing918/ym-cfip/main/data/all6.txt"
+ipv6 = true
+ttl_hours = 6
+
+[[source]]
+name = "beiye935-v6"
+since = 5
+category = "third"
+url = "https://raw.githubusercontent.com/beiye935/youxuanip/main/ipv6.txt"
+ipv6 = true
+ttl_hours = 12
+
+[[source]]
+name = "YiMing918-all"
+since = 5
 category = "proxy"
-url = "https://raw.githubusercontent.com/Xiaobei09/proxyip/main/data/valid/all_cn4_rep_stable.txt"
+url = "https://raw.githubusercontent.com/YiMing918/ym-cfip/main/data/all.txt"
+ttl_hours = 6
+
+[[source]]
+name = "YiMing918-usjp"
+since = 5
+category = "proxy"
+url = "https://raw.githubusercontent.com/YiMing918/ym-cfip/main/data/usjp.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-cmliu"
+since = 5
+category = "proxy"
+url = "https://bestcf.pages.dev/cmliu/all.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-tiancheng-all"
+since = 5
+category = "proxy"
+url = "https://bestcf.pages.dev/tiancheng/all.txt"
 ttl_hours = 6
 
 # ───────────── 优选域名 ─────────────
@@ -1157,3 +1236,75 @@ items = [
     "www.yata.hk",
     "yesstyle.com",
 ]
+
+[[source]]
+name = "bestcf域名"
+since = 5
+category = "domain"
+label = "BestCF优选"
+url = "https://bestcf.pages.dev/domain/all.txt"
+ttl_hours = 12
+
+[[source]]
+name = "bestcf-AI域名"
+since = 5
+category = "domain"
+label = "AI优选"
+url = "https://bestcf.pages.dev/domain/Domain-AI-VPS789.txt"
+ttl_hours = 12
+
+[[source]]
+name = "vps789-top100"
+since = 5
+category = "domain"
+label = "VPS789优选"
+url = "https://bestcf.pages.dev/vps789/top100.txt"
+ttl_hours = 6
+
+[[source]]
+name = "IRCF域名"
+since = 5
+category = "domain"
+label = "IRCF优选"
+url = "https://bestcf.pages.dev/domain/ircf/all.txt"
+ttl_hours = 24
+
+[[source]]
+name = "乌鸦域名"
+since = 5
+category = "domain"
+label = "乌鸦优选"
+url = "https://bestcf.pages.dev/domain/wuya/all.txt"
+ttl_hours = 24
+
+[[source]]
+name = "Fiatnorm域名"
+since = 5
+category = "domain"
+label = "Fiatnorm优选"
+url = "https://bestcf.pages.dev/domain/fiatnorm/all.txt"
+ttl_hours = 24
+
+[[source]]
+name = "YiMing918域名"
+since = 5
+category = "domain"
+label = "YiMing优选"
+url = "https://raw.githubusercontent.com/YiMing918/ym-cfip/main/data/domains.txt"
+ttl_hours = 12
+
+[[source]]
+name = "beiye935域名"
+since = 5
+category = "domain"
+label = "beiye935优选"
+url = "https://raw.githubusercontent.com/beiye935/youxuanip/main/Cloudflare%E4%BC%98%E9%80%89%E5%9F%9F%E5%90%8D.txt"
+ttl_hours = 24
+
+[[source]]
+name = "csiman域名"
+since = 5
+category = "domain"
+label = "csiman优选"
+url = "https://raw.githubusercontent.com/csiman/i-love-this-IP/main/cfip.txt"
+ttl_hours = 24
