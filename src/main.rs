@@ -154,6 +154,11 @@ async fn real_main() -> Result<()> {
     let cli = Cli::parse();
     cfpick::update::cleanup_old();
     let dir = DataDir::resolve(cli.data_dir)?;
+    // 升级整理（补新来源、写默认文件）。整理失败不拦着：配置或来源文件写坏了，
+    // 用到它们的命令会给出同样的错误；`sources`、`history` 这些命令照常能用
+    if let Err(e) = dir.migrate() {
+        eprintln!("整理数据目录失败：{e:#}");
+    }
     match cli.cmd.unwrap_or(Cmd::Serve {
         listen: None,
         no_open: false,
@@ -298,7 +303,7 @@ async fn real_main() -> Result<()> {
                         (
                             l.rows.iter().filter(|r| r.stable).count(),
                             l.started,
-                            l.mode.clone(),
+                            l.mode,
                         )
                     })
                     .unwrap_or_default();
@@ -308,11 +313,7 @@ async fn real_main() -> Result<()> {
                     s.network.name,
                     s.network.id,
                     ago,
-                    if mode == "full" {
-                        "全量扫描"
-                    } else {
-                        "日常复测"
-                    },
+                    mode.zh(),
                     n,
                     s.segs.len(),
                     s.good.len()
@@ -323,6 +324,15 @@ async fn real_main() -> Result<()> {
     }
 }
 
+/// 命令行给了值就覆盖配置里的同名参数。
+macro_rules! or_keep {
+    ($cfg:expr, $field:ident = $arg:expr) => {
+        if let Some(v) = $arg {
+            $cfg.$field = v;
+        }
+    };
+}
+
 async fn run(dir: DataDir, a: RunArgs) -> Result<()> {
     let mut cfg = dir.load_config()?;
     if let Some(d) = &a.domain {
@@ -330,46 +340,24 @@ async fn run(dir: DataDir, a: RunArgs) -> Result<()> {
         cfg.sanitize();
         dir.save_config(&cfg)?;
     }
-    if let Some(v) = a.ports {
-        cfg.ports = v;
-    }
-    if let Some(v) = a.regions {
-        cfg.regions = v;
-    }
+    or_keep!(cfg, ports = a.ports);
+    or_keep!(cfg, regions = a.regions);
     if a.ipv6 {
         cfg.ipv6 = true;
     }
     if a.no_proxy {
         cfg.proxy = false;
     }
-    if let Some(v) = a.concurrency {
-        cfg.concurrency = v;
-    }
-    if let Some(v) = a.max_latency {
-        cfg.max_latency_ms = v;
-    }
-    if let Some(v) = a.speed_count {
-        cfg.speed_count = v;
-    }
-    if let Some(v) = a.min_latency {
-        cfg.min_latency_ms = v;
-    }
-    if let Some(v) = a.dig {
-        cfg.dig_segs = v;
-    }
-    if let Some(v) = a.bind {
-        cfg.bind = v;
-    }
+    or_keep!(cfg, concurrency = a.concurrency);
+    or_keep!(cfg, max_latency_ms = a.max_latency);
+    or_keep!(cfg, speed_count = a.speed_count);
+    or_keep!(cfg, min_latency_ms = a.min_latency);
+    or_keep!(cfg, dig_segs = a.dig);
+    or_keep!(cfg, bind = a.bind);
     // 输出配额也决定决赛名单大小，要在测试前生效
-    if let Some(v) = a.out.total {
-        cfg.total = v;
-    }
-    if let Some(v) = a.out.per_region {
-        cfg.per_region = v;
-    }
-    if let Some(v) = a.out.domains {
-        cfg.domain_count = v;
-    }
+    or_keep!(cfg, total = a.out.total);
+    or_keep!(cfg, per_region = a.out.per_region);
+    or_keep!(cfg, domain_count = a.out.domains);
     cfg.sanitize();
     let sources = dir.load_sources()?;
     let opts = RunOpts {

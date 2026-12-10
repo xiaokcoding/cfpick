@@ -1,7 +1,21 @@
 //! 输出：按总条数 / 每地区条数挑选，生成 edgetunnel 优选列表格式 `地址:端口#标注`。
 use crate::config::Config;
 use crate::model::{Kind, Row};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
+
+pub(crate) fn segment(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(a) => {
+            let o = a.octets();
+            format!("{}.{}.{}", o[0], o[1], o[2])
+        }
+        IpAddr::V6(a) => {
+            let s = a.segments();
+            format!("{:x}:{:x}:{:x}", s[0], s[1], s[2])
+        }
+    }
+}
 
 /// 标注：域名按来源，IP 按机房地区，反代 IP 加后缀。
 pub fn make_label(row: &Row, cfg: &Config) -> String {
@@ -24,7 +38,11 @@ pub fn make_label(row: &Row, cfg: &Config) -> String {
 pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
     let (total, per_region, domain_count) = (cfg.total, cfg.per_region, cfg.domain_count);
     let mut proxies = 0usize;
-    let ok: Vec<&Row> = rows.iter().filter(|r| r.stable).collect();
+    let mut seen = HashSet::new();
+    let ok: Vec<&Row> = rows
+        .iter()
+        .filter(|r| r.stable && seen.insert(r.key()))
+        .collect();
     let domains: Vec<&Row> = ok
         .iter()
         .copied()
@@ -33,6 +51,7 @@ pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
         .take(domain_count.min(total / 2))
         .collect();
     let mut per: HashMap<&str, usize> = HashMap::new();
+    let mut segments: HashMap<String, usize> = HashMap::new();
     let mut out: Vec<Row> = vec![];
     let ip_quota = total.saturating_sub(domains.len());
     for r in ok.iter().filter(|r| r.kind != Kind::Domain) {
@@ -46,6 +65,11 @@ pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
         if per_region > 0 && *n >= per_region {
             continue;
         }
+        let count = segments.entry(segment(r.ip)).or_default();
+        if cfg.per_seg > 0 && *count >= cfg.per_seg {
+            continue;
+        }
+        *count += 1;
         proxies += r.proxy as usize;
         *n += 1;
         out.push((*r).clone());
@@ -69,7 +93,7 @@ pub fn format_list(rows: &[Row]) -> String {
 
 pub fn format_csv(rows: &[Row]) -> String {
     let mut out =
-        String::from("地址,端口,标注,类型,机房,地区,延迟ms,丢包,抖动ms,首字节ms,速度MB/s,评分,连续达标,来源,备注\n");
+        String::from("地址,端口,标注,类型,机房,地区,延迟ms,TCP失败率,抖动ms,HTTP响应头ms,速度MB/s,评分,连续达标,来源,备注\n");
     let q = |s: &str| {
         if s.contains([',', '"', '\n', '\r']) {
             format!("\"{}\"", s.replace('"', "\"\""))
@@ -96,7 +120,7 @@ pub fn format_csv(rows: &[Row]) -> String {
             measured(format!("{:.0}", r.score)),
             measured(r.streak.to_string()),
             q(&r.sources.join("/")),
-            q(&r.note)
+            q(&r.note.to_string())
         ));
     }
     out
@@ -105,12 +129,14 @@ pub fn format_csv(rows: &[Row]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Note;
 
     fn row(addr: &str, cc: &str, kind: Kind, stable: bool) -> Row {
         Row {
             address: addr.into(),
             ip: addr.parse().unwrap_or("1.1.1.1".parse().unwrap()),
             port: 443,
+            explicit_port: false,
             kind,
             proxy: false,
             colo: String::new(),
@@ -118,8 +144,14 @@ mod tests {
             latency_ms: 1.0,
             loss: 0.0,
             speed_mbps: None,
+            speed_bytes: 0,
+            speed_secs: 0.0,
+            speed_end: String::new(),
+            speed_avg: None,
+            speed_n: 0,
             speed_err: None,
             speed_at: 0,
+            speed_source: String::new(),
             sources: vec![],
             label: cc.into(),
             score: 0.0,
@@ -131,7 +163,7 @@ mod tests {
             jitter_ms: 0.0,
             http_ms: None,
             extra: false,
-            note: String::new(),
+            note: Note::default(),
         }
     }
 
@@ -147,11 +179,13 @@ mod tests {
             row("104.16.0.6", "US", Kind::Official, true),
         ];
         rows[5].label = "乌克兰官方".into();
+        rows[3].note = Note::Unstable;
         let s = select(
             &rows,
             &Config {
                 total: 4,
                 per_region: 2,
+                per_seg: 0,
                 domain_count: 1,
                 ..Default::default()
             },
@@ -167,6 +201,7 @@ mod tests {
                 &Config {
                     total: 10,
                     per_region: 0,
+                    per_seg: 0,
                     domain_count: 0,
                     ..Default::default()
                 }
@@ -174,6 +209,16 @@ mod tests {
             .len(),
             5
         );
+        // CSV 里没进决赛的地址：复测和评分列留空，原因照写
+        let csv = format_csv(&rows);
+        let lines: Vec<&str> = csv.lines().collect();
+        assert!(lines[0].starts_with("地址,端口,标注,"));
+        assert!(
+            lines[1].starts_with("104.16.0.1,443,HK,官方段,,HK,1,0%,0.0,"),
+            "{}",
+            lines[1]
+        );
+        assert!(lines[4].ends_with(",复测不稳定"), "{}", lines[4]);
     }
 
     #[test]

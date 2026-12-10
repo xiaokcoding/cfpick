@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_SOURCES: &str = include_str!("../assets/sources.default.toml");
-pub const SCHEMA: u32 = 3;
+pub const SCHEMA: u32 = 4;
 pub const FALLBACK_DOMAIN: &str = "speed.cloudflare.com";
 
 /// 所有可调参数，都有默认值，不调也能用。
@@ -14,13 +14,15 @@ pub struct Config {
     pub domain: String,
     /// 测试端口。第一个是主端口，其余端口只对进入决赛的地址再验证。
     pub ports: Vec<u16>,
+    /// 每个决赛地址对每个端口都验证，取延迟最低的可用端口；false 时只轮流分配一个端口。
+    pub all_ports: bool,
     /// TCP 阶段并发数。
     pub concurrency: usize,
     /// 延迟上限（毫秒）。
     pub max_latency_ms: f64,
     /// 延迟下限（毫秒），低于它的当作被代理劫持的假延迟丢弃；0 表示不限。
     pub min_latency_ms: f64,
-    /// 丢包上限（0~1）。
+    /// TCP 握手失败率上限（0~1）。
     pub max_loss: f64,
     /// 速度下限（MB/s），0 表示不限。
     pub min_speed_mbps: f64,
@@ -42,7 +44,7 @@ pub struct Config {
     pub per_seg: usize,
     /// 好段深挖：把延迟最低的 N 个 /24 段整段扫一遍，0 表示关闭。
     pub dig_segs: usize,
-    /// 评分权重：速度、延迟、丢包、抖动、首字节延迟。
+    /// 评分权重：速度、延迟、丢包、抖动、响应头延迟。
     pub w_speed: f64,
     pub w_latency: f64,
     pub w_loss: f64,
@@ -64,6 +66,8 @@ pub struct Config {
     pub proxy_suffix: String,
     /// 决赛复测轮数：每一轮都达标才进最终列表。
     pub confirm_rounds: usize,
+    /// 决赛复测时每个地址再发几次 HTTPS 请求（0 关闭），用来识别「TCP 通但 HTTPS 时断时续」的地址。
+    pub https_rounds: usize,
     /// 日常复测时复测上次优胜者的数量。
     pub quick_top: usize,
     /// 后台补扫：每次复测顺带重扫全量的 1/N。
@@ -85,6 +89,7 @@ impl Default for Config {
         Self {
             domain: String::new(),
             ports: vec![443],
+            all_ports: false,
             concurrency: 200,
             max_latency_ms: 500.0,
             min_latency_ms: 0.0,
@@ -115,6 +120,7 @@ impl Default for Config {
             label_style: "cc".into(),
             proxy_suffix: "反代".into(),
             confirm_rounds: 3,
+            https_rounds: 3,
             quick_top: 200,
             rescan_parts: 20,
             dead_recheck_days: 7,
@@ -164,6 +170,7 @@ impl Config {
             .collect();
         self.speed_secs = self.speed_secs.clamp(1.0, 30.0);
         self.confirm_rounds = self.confirm_rounds.clamp(1, 10);
+        self.https_rounds = self.https_rounds.min(10);
         self.rescan_parts = self.rescan_parts.max(1);
         self.total = self.total.max(1);
         self.regions = self
@@ -299,57 +306,78 @@ impl DataDir {
         self.0.join("sources.toml")
     }
 
+    /// 读配置。只读不写：数据目录的升级整理在 `migrate` 里，启动时做一次。
     pub fn load_config(&self) -> Result<Config> {
         let p = self.config_path();
         let mut c = if p.exists() {
             let s = std::fs::read_to_string(&p)?;
-            let mut c = toml::from_str::<Config>(&s)
-                .with_context(|| format!("配置文件格式错误：{}", p.display()))?;
-            // 旧版没有 schema 字段：把仍是旧默认值的输出配额换成新默认值，并补上新增的内置来源
-            let old = s
-                .parse::<toml::Table>()
-                .map(|t| !t.contains_key("schema"))
-                .unwrap_or(false);
-            if old {
-                let d = Config::default();
-                if c.total == 20 {
-                    c.total = d.total;
-                }
-                if c.per_region == 5 {
-                    c.per_region = d.per_region;
-                }
-                if c.domain_count == 3 {
-                    c.domain_count = d.domain_count;
-                }
-                c.schema = SCHEMA;
-                self.merge_new_default_sources(None)?;
-                self.save_config(&c)?;
-            }
-            // 内置来源有新增：补进用户的来源文件
-            if c.schema < SCHEMA {
-                self.merge_new_default_sources(Some(c.schema))?;
-                c.schema = SCHEMA;
-                self.save_config(&c)?;
-            }
-            c
+            toml::from_str::<Config>(&s)
+                .with_context(|| format!("配置文件格式错误：{}", p.display()))?
         } else {
-            let c = Config::default();
-            // 只有来源文件、没有配置文件：来源文件可能是旧版留下的
-            self.merge_new_default_sources(None)?;
-            self.save_config(&c)?;
-            c
+            Config::default()
         };
         c.sanitize();
         Ok(c)
+    }
+
+    /// 把数据目录整理到当前版本，启动时调一次（重复调用无副作用）：
+    /// 第一次运行写入默认的配置和来源文件；旧版配置换掉仍是旧默认值的输出配额；
+    /// 新版本加入的内置来源补进来源文件，用户已有的、改过的都不动。
+    pub fn migrate(&self) -> Result<()> {
+        let sources = self.sources_path();
+        if !sources.exists() {
+            write_atomic(&sources, DEFAULT_SOURCES.as_bytes())?;
+        }
+        let p = self.config_path();
+        if !p.exists() {
+            // 只有来源文件、没有配置文件：来源文件可能是旧版留下的
+            self.merge_new_default_sources(None)?;
+            self.save_config(&Config::default())?;
+            return Ok(());
+        }
+        let s = std::fs::read_to_string(&p)?;
+        let mut c = toml::from_str::<Config>(&s)
+            .with_context(|| format!("配置文件格式错误：{}", p.display()))?;
+        // 旧版没有 schema 字段：把仍是旧默认值的输出配额换成新默认值，并补上新增的内置来源
+        let old = s
+            .parse::<toml::Table>()
+            .map(|t| !t.contains_key("schema"))
+            .unwrap_or(false);
+        let mut changed = false;
+        if old {
+            let d = Config::default();
+            if c.total == 20 {
+                c.total = d.total;
+            }
+            if c.per_region == 5 {
+                c.per_region = d.per_region;
+            }
+            if c.domain_count == 3 {
+                c.domain_count = d.domain_count;
+            }
+            self.merge_new_default_sources(None)?;
+            changed = true;
+        }
+        // 内置来源有新增：补进用户的来源文件
+        if c.schema < SCHEMA {
+            self.merge_new_default_sources(Some(c.schema))?;
+            c.schema = SCHEMA;
+            changed = true;
+        }
+        if changed {
+            self.save_config(&c)?;
+        }
+        Ok(())
     }
     pub fn save_config(&self, c: &Config) -> Result<()> {
         write_atomic(&self.config_path(), toml::to_string_pretty(c)?.as_bytes())
     }
 
+    /// 读来源清单。只读不写：没有文件时用内置清单（`migrate` 会把它写进数据目录）。
     pub fn load_sources(&self) -> Result<Vec<Source>> {
         let p = self.sources_path();
         if !p.exists() {
-            write_atomic(&p, DEFAULT_SOURCES.as_bytes())?;
+            return Ok(default_sources());
         }
         let s = std::fs::read_to_string(&p)?;
         let f: SourceFile =
@@ -417,10 +445,42 @@ pub fn default_sources() -> Vec<Source> {
 }
 
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, data).with_context(|| format!("写入 {} 失败", tmp.display()))?;
-    std::fs::rename(&tmp, path).with_context(|| format!("写入 {} 失败", path.display()))?;
-    Ok(())
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let file_name = path
+        .file_name()
+        .context("目标文件路径缺少文件名")?
+        .to_string_lossy();
+
+    for _ in 0..16 {
+        let id = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!(".{file_name}.{}.{}.tmp", std::process::id(), id));
+        let mut file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e).with_context(|| format!("创建 {} 失败", tmp.display())),
+        };
+
+        let result = (|| {
+            file.write_all(data)?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&tmp, path)
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        return result.with_context(|| format!("原子写入 {} 失败", path.display()));
+    }
+
+    anyhow::bail!("无法为 {} 分配唯一临时文件名", path.display())
 }
 
 pub fn now() -> u64 {
@@ -473,6 +533,17 @@ mod tests {
         let dir = DataDir::resolve(Some(tmp.clone())).unwrap();
         std::fs::write(dir.config_path(), schema_line).unwrap();
         std::fs::write(dir.sources_path(), sources).unwrap();
+        // 只读：读配置不会触发迁移
+        assert_eq!(dir.load_config().unwrap().total, 50);
+        assert_eq!(
+            std::fs::read_to_string(dir.config_path()).unwrap(),
+            schema_line
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.sources_path()).unwrap(),
+            sources
+        );
+        dir.migrate().unwrap();
         assert_eq!(dir.load_config().unwrap().schema, SCHEMA);
         let out = dir.load_sources().unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
@@ -504,5 +575,65 @@ url = "https://vps789.com/openApi/cfIpTop20"
         assert!(s.iter().all(|x| x.since == 0));
         // 已是当前版本：不动
         assert_eq!(upgraded(&format!("schema = {SCHEMA}\n"), mine).len(), 2);
+    }
+
+    #[test]
+    fn reads_do_not_write_and_migrate_is_idempotent() {
+        let tmp = std::env::temp_dir().join(format!("cfpick-fresh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let dir = DataDir::resolve(Some(tmp.clone())).unwrap();
+        // 什么文件都没有：只读调用给默认值，但不写盘
+        assert_eq!(dir.load_config().unwrap(), Config::default());
+        assert_eq!(dir.load_sources().unwrap().len(), default_sources().len());
+        assert!(!dir.config_path().exists());
+        assert!(!dir.sources_path().exists());
+        // 迁移写出默认文件；再跑一次内容不变
+        dir.migrate().unwrap();
+        let (c1, s1) = (
+            std::fs::read_to_string(dir.config_path()).unwrap(),
+            std::fs::read_to_string(dir.sources_path()).unwrap(),
+        );
+        dir.migrate().unwrap();
+        assert_eq!(std::fs::read_to_string(dir.config_path()).unwrap(), c1);
+        assert_eq!(std::fs::read_to_string(dir.sources_path()).unwrap(), s1);
+        // 配置写坏了：迁移报错、文件不动，留给用到配置的命令去报错
+        std::fs::write(dir.config_path(), "domain = [broken").unwrap();
+        assert!(dir.migrate().is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.config_path()).unwrap(),
+            "domain = [broken"
+        );
+        assert!(dir.load_config().is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn concurrent_atomic_writes_use_distinct_temporary_files() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("cfpick-atomic-{}-{nonce}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("state.json");
+        std::fs::write(&path, b"initial").unwrap();
+
+        let writers: Vec<_> = (0..12)
+            .map(|i| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let contents = format!("writer-{i}-{}", "x".repeat(4096));
+                    write_atomic(&path, contents.as_bytes()).unwrap();
+                    contents
+                })
+            })
+            .collect();
+        let expected: Vec<_> = writers.into_iter().map(|w| w.join().unwrap()).collect();
+
+        let actual = std::fs::read_to_string(&path).unwrap();
+        assert!(expected.contains(&actual));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

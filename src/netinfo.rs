@@ -1,5 +1,7 @@
 //! 识别当前网络（运营商 / 出口 IP）和本机代理状态。
+use crate::config::DataDir;
 use crate::model::NetInfo;
+use crate::store::list_networks;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
@@ -18,49 +20,22 @@ fn json_str(v: &serde_json::Value, k: &str) -> String {
 }
 
 /// 按运营商（ASN）识别网络；查不到运营商时退回到出口 IP 的前两段。
-pub async fn identify() -> NetInfo {
+pub async fn identify(dir: &DataDir, prober: &crate::probe::Prober, bound: bool) -> NetInfo {
     let c = client();
     let mut info = NetInfo::default();
 
-    if let Ok(r) = c
-        .get("http://ip-api.com/json/?fields=status,query,isp,as,country,regionName&lang=zh-CN")
-        .send()
+    // 出口探测复用本轮探测器，确保遵循相同的绑定接口或源地址。
+    if let Ok(trace) = prober
+        .verify(
+            "1.1.1.1:443".parse().expect("固定 Cloudflare 地址有效"),
+            "www.cloudflare.com",
+            Duration::from_secs(5),
+        )
         .await
     {
-        if let Ok(v) = r.json::<serde_json::Value>().await {
-            if json_str(&v, "status") == "success" {
-                info.ip = json_str(&v, "query");
-                info.isp = json_str(&v, "isp");
-                info.asn = json_str(&v, "as")
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .to_string();
-                info.location =
-                    format!("{} {}", json_str(&v, "country"), json_str(&v, "regionName"))
-                        .trim()
-                        .to_string();
-            }
-        }
-    }
-    if info.asn.is_empty() {
-        if let Ok(r) = c.get("https://ipinfo.io/json").send().await {
-            if let Ok(v) = r.json::<serde_json::Value>().await {
-                let org = json_str(&v, "org");
-                if !org.is_empty() {
-                    info.ip = json_str(&v, "ip");
-                    let (asn, isp) = org.split_once(' ').unwrap_or((&org, ""));
-                    info.asn = asn.to_string();
-                    info.isp = isp.to_string();
-                    info.location =
-                        format!("{} {}", json_str(&v, "country"), json_str(&v, "region"))
-                            .trim()
-                            .to_string();
-                }
-            }
-        }
-    }
-    if info.ip.is_empty() {
+        info.ip = trace.ip;
+    } else if !bound {
+        // 未绑定时保留默认网络备用查询。绑定探测失败后不改走另一条网络路径。
         for u in [
             "https://www.cloudflare.com/cdn-cgi/trace",
             "https://1.1.1.1/cdn-cgi/trace",
@@ -82,7 +57,58 @@ pub async fn identify() -> NetInfo {
             }
         }
     }
-
+    // 同一个出口 IP 以前记过运营商：直接复用，不再查第三方接口
+    if !info.ip.is_empty() {
+        if let Some(n) = list_networks(dir)
+            .into_iter()
+            .map(|s| s.network)
+            .find(|n| n.ip == info.ip && !n.asn.is_empty())
+        {
+            info.asn = n.asn;
+            info.isp = n.isp;
+            info.location = n.location;
+        }
+    }
+    if info.asn.is_empty() && !bound {
+        if let Ok(r) = c
+            .get("http://ip-api.com/json/?fields=status,query,isp,as,country,regionName&lang=zh-CN")
+            .send()
+            .await
+        {
+            if let Ok(v) = r.json::<serde_json::Value>().await {
+                if json_str(&v, "status") == "success" {
+                    info.ip = json_str(&v, "query");
+                    info.isp = json_str(&v, "isp");
+                    info.asn = json_str(&v, "as")
+                        .split_whitespace()
+                        .next()
+                        .unwrap_or("")
+                        .to_string();
+                    info.location =
+                        format!("{} {}", json_str(&v, "country"), json_str(&v, "regionName"))
+                            .trim()
+                            .to_string();
+                }
+            }
+        }
+    }
+    if info.asn.is_empty() && !bound {
+        if let Ok(r) = c.get("https://ipinfo.io/json").send().await {
+            if let Ok(v) = r.json::<serde_json::Value>().await {
+                let org = json_str(&v, "org");
+                if !org.is_empty() {
+                    info.ip = json_str(&v, "ip");
+                    let (asn, isp) = org.split_once(' ').unwrap_or((&org, ""));
+                    info.asn = asn.to_string();
+                    info.isp = isp.to_string();
+                    info.location =
+                        format!("{} {}", json_str(&v, "country"), json_str(&v, "region"))
+                            .trim()
+                            .to_string();
+                }
+            }
+        }
+    }
     if !info.asn.is_empty() {
         info.id = info.asn.clone();
         info.name = format!(
@@ -109,7 +135,8 @@ pub async fn identify() -> NetInfo {
 }
 
 /// 检测本机代理，返回提示（空表示未发现）。
-pub async fn detect_proxy(domain: &str) -> Vec<String> {
+/// `prober` 是本次探测用的探测器（带着「强制直连」的绑定）：绑定绕开了 TUN 时，不该再提示 TUN 让结果失真。
+pub async fn detect_proxy(domain: &str, prober: &crate::probe::Prober) -> Vec<String> {
     let mut w = vec![];
 
     // 1. 透明代理 / TUN：连一个保留测试地址，正常网络下不可能握手成功
@@ -117,7 +144,8 @@ pub async fn detect_proxy(domain: &str) -> Vec<String> {
     let mut hijacked = 0;
     for p in probes {
         let addr: SocketAddr = p.parse().unwrap();
-        if crate::probe::tcp_ping(addr, Duration::from_millis(1200))
+        if prober
+            .tcp_ping(addr, Duration::from_millis(1200))
             .await
             .is_some()
         {

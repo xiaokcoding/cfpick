@@ -123,6 +123,7 @@ async fn latest_version(c: &reqwest::Client) -> Result<String> {
 }
 
 pub async fn check(cfg: &Config) -> Result<Check> {
+    crate::sources::check_fetch_proxy(cfg).map_err(anyhow::Error::msg)?;
     let latest = latest_version(&client(cfg)).await?;
     Ok(Check {
         current: VERSION.to_string(),
@@ -154,6 +155,7 @@ pub async fn apply(cfg: &Config, force: bool) -> Result<String> {
             std::env::consts::ARCH
         )
     })?;
+    crate::sources::check_fetch_proxy(cfg).map_err(anyhow::Error::msg)?;
     let c = client(cfg);
     let latest = latest_version(&c).await?;
     if !force && !is_newer(&latest, VERSION) {
