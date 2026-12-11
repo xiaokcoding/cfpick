@@ -64,6 +64,7 @@ pub(super) async fn run(cx: &mut Ctx<'_>, finals: &mut [Row], n_ip: usize) -> Re
         idx.truncate(QUICK_SPEED_TESTS);
     }
     let total = idx.len();
+    let tested_before = cx.stats.speed_tested;
     let mut passed = 0;
     let mut preferred = 0;
     rep.stage("speed", "下载测速", 0, total, 0, total == 0);
@@ -129,7 +130,7 @@ pub(super) async fn run(cx: &mut Ctx<'_>, finals: &mut [Row], n_ip: usize) -> Re
                 r.speed_err = last_error;
             }
         }
-        cx.stats.speed_tested = done + 1;
+        cx.stats.speed_tested = tested_before + done + 1;
         rep.stage(
             "speed",
             "下载测速",

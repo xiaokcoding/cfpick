@@ -58,6 +58,15 @@ pub async fn run(
     finals::confirm(&mut cx, &mut fi.rows).await?;
     finals::backfill(&mut cx, &mut fi).await?;
     speed::run(&mut cx, &mut fi.rows, fi.n_ip).await?;
+    // 设了速度下限时测速还会淘汰一批：不够数就再补测、再测速一次。
+    // 过下限的不到一半说明下限对这个网络太高，补测只会白白拖长时间。
+    let fast = fi.rows[..fi.n_ip].iter().filter(|r| r.stable).count();
+    if cx.cfg.min_speed_mbps > 0.0
+        && fast * 2 >= cx.cfg.total
+        && finals::backfill(&mut cx, &mut fi).await?
+    {
+        speed::run(&mut cx, &mut fi.rows, fi.n_ip).await?;
+    }
     score::rank(&mut fi.rows, &cx.cfg);
     archive::finish(cx, fi, verified.colos)
 }
