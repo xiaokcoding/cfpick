@@ -58,7 +58,7 @@ cfpick update                           # 更新到最新版本
 | `regions` | 空 | 指定地区：国家代码（HK）或机房代码（HKG） |
 | `max_latency_ms` / `max_loss` | 500 / 0.25 | 延迟上限 / 连接失败率上限 |
 | `min_speed_mbps` | 0 | 速度下限（MB/s），0 不限 |
-| `speed_count` / `speed_secs` | 50 / 4 | 测速数量 / 单个测速时长（秒） |
+| `speed_count` / `speed_secs` | 100 / 4 | 测速数量 / 单个测速时长（秒） |
 | `ipv6` / `proxy` | 关 / 开 | IPv6 开关 / 反代 IP 开关 |
 | `manual` | 空 | 手动导入的 IP / CIDR / 域名 |
 | `fetch_proxy` | 空 | 抓取来源用的代理 |

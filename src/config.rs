@@ -98,7 +98,7 @@ impl Default for Config {
             max_loss: 0.25,
             min_speed_mbps: 0.0,
             regions: vec![],
-            speed_count: 50,
+            speed_count: 100,
             speed_url: "https://speed.cloudflare.com/__down?bytes=25000000".into(),
             speed_urls_extra: vec![
                 "https://cloudflaremirrors.com/archlinux/iso/latest/archlinux-x86_64.iso".into(),
@@ -361,7 +361,7 @@ impl DataDir {
             self.merge_new_default_sources(None)?;
             changed = true;
         }
-        // 输出配额和测速数量的默认值调大了（100 条、域名 20、反代 10、测速 50）：仍是旧默认值的跟着换，改过的不动
+        // 输出配额和测速数量的默认值调大了（100 条、域名 20、反代 10、测速 100）：仍是旧默认值的跟着换，改过的不动
         if c.schema < 6 {
             let d = Config::default();
             if c.total == 50 {

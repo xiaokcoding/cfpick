@@ -4,6 +4,7 @@ use super::score::set_speed;
 use super::util::spread_by_colo;
 use crate::model::{Note, Row};
 use anyhow::{bail, Result};
+use std::collections::HashSet;
 use std::net::SocketAddr;
 
 const SPEED_FRESH_SECS: u64 = 24 * 3600;
@@ -29,12 +30,18 @@ fn enforce_minimum(rows: &mut [Row], minimum: f64) {
     }
 }
 
-pub(super) async fn run(cx: &mut Ctx<'_>, finals: &mut [Row], n_ip: usize) -> Result<()> {
+/// `only`：只给这些地址（`Row::key`）补测，不重新挑测速名单。
+pub(super) async fn run(
+    cx: &mut Ctx<'_>,
+    finals: &mut [Row],
+    n_ip: usize,
+    only: Option<&HashSet<String>>,
+) -> Result<()> {
     let cfg = &cx.cfg;
     let rep = cx.rep;
     let t = cx.t;
     let need_speed = cfg.min_speed_mbps > 0.0;
-    for r in finals.iter_mut() {
+    for r in finals.iter_mut().filter(|_| only.is_none()) {
         if r.speed_err.is_some()
             || t.saturating_sub(r.speed_at) >= SPEED_FRESH_SECS
             || !cx.speed_urls.iter().any(|u| u.key() == r.speed_source)
@@ -56,7 +63,11 @@ pub(super) async fn run(cx: &mut Ctx<'_>, finals: &mut [Row], n_ip: usize) -> Re
                     || (*i >= n_ip && *i < n_ip + cfg.domain_count))
         })
         .collect();
-    if need_speed {
+    if let Some(keys) = only {
+        idx = (0..finals.len())
+            .filter(|i| finals[*i].stable && keys.contains(&finals[*i].key()))
+            .collect();
+    } else if need_speed {
         idx.retain(|i| finals[*i].speed_mbps.is_none_or(|v| v < cfg.min_speed_mbps));
     } else if !cx.full {
         idx.retain(|i| finals[*i].measured_speed().is_none());
