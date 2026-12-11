@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>cfpick · Cloudflare 优选</title>
+<link rel="icon" href="data:,">
 <script>(function(){var t=localStorage.getItem('cfpick-theme');if(t)document.documentElement.dataset.theme=t})()</script>
 <style>
 :root{--bg:#fafafa;--card:#fff;--side:#fff;--line:#e4e4e7;--text:#18181b;--mute:#71717a;--pri:#f6821f;--pri2:#dd6b0a;--prisoft:#fff3e8;--ok:#16a34a;--oksoft:#e8f7ee;--mid:#ca8a04;--midsoft:#fdf6dc;--bad:#dc2626;--badsoft:#fdecec;--warnbg:#fffbeb;--warnline:#f5d98b;--chip:#f4f4f5;--hover:#f4f4f5;--shadow:0 1px 2px rgba(0,0,0,.05)}
@@ -100,7 +101,7 @@ tr.off td{opacity:.5}
 #toast{position:fixed;right:24px;bottom:24px;background:var(--text);color:var(--bg);padding:9px 16px;border-radius:10px;opacity:0;transform:translateY(8px);transition:all .2s;pointer-events:none;font-weight:500;z-index:9}
 #toast.on{opacity:1;transform:none}
 @media(max-width:820px){
-  .app{grid-template-columns:1fr}
+  .app{grid-template-columns:minmax(0,1fr)}
   aside{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}
   .brand{padding:0 8px 0 0}.brand small{display:none}
   #tabs{flex-direction:row;flex:1}#tabs button::before{display:none}
@@ -162,7 +163,7 @@ tr.off td{opacity:.5}
         </span>
       </div>
       <div class="scroll tall" id="pickwrap"><table id="pick">
-        <thead><tr><th class="r">#</th><th>地址</th><th>标注</th><th>类型</th><th>机房</th><th class="r">延迟</th><th class="r">抖动</th><th class="r">速度</th><th class="r">评分</th><th></th></tr></thead><tbody></tbody></table></div>
+        <thead><tr><th class="r">#</th><th>地址</th><th>标注</th><th>类型</th><th>机房</th><th class="s r" data-k="latency_ms" title="点击排序，复制顺序跟着变">延迟</th><th class="s r" data-k="jitter_ms">抖动</th><th class="s r" data-k="speed_mbps">速度</th><th class="s r" data-k="score">评分</th><th></th></tr></thead><tbody></tbody></table></div>
       <div id="textwrap" class="hide" style="padding:12px 16px"><textarea id="list" rows="22" readonly spellcheck="false"></textarea></div>
       <div class="card-f" id="listhint"></div>
     </div>
@@ -258,7 +259,7 @@ tr.off td{opacity:.5}
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S=null, sortK='', sortDir=1, srcStatus={}, viewNet=null, editIdx=-1;
+let S=null, sortK='', sortDir=1, pickK='', pickDir=1, srcStatus={}, viewNet=null, editIdx=-1;
 const dirty=new Set();
 const CAT={official:'官方段',third:'第三方优选',proxy:'反代IP',domain:'优选域名'};
 const KIND={official:'官方段',third:'第三方',proxy:'反代',domain:'域名',manual:'手动'};
@@ -406,9 +407,17 @@ function renderResult(){
 const latCls=v=>v<100?'ok':v<200?'mid':'bad';
 const addrOf=x=>(x.kind!=='domain'&&x.ip.includes(':')?'['+x.address+']':x.address)+':'+x.port;
 function renderPicked(){
-  const r=S.result, c=S.config, lines=S.list?S.list.split('\n'):[];
+  const r=S.result, c=S.config, all=S.list?S.list.split('\n'):[];
   const by=new Map(r.rows.map(x=>[x.address+'|'+x.port,x]));
-  const rows=S.picked.map(k=>by.get(k)).filter(Boolean);
+  let rows=S.picked.map(k=>by.get(k)), lines=all;
+  if(pickK){
+    // 表格、文本和复制的顺序一起变；没有数值的排最后。
+    const o=rows.map((_,i)=>i).filter(i=>rows[i]).sort((a,b)=>{
+      const x=rows[a][pickK], y=rows[b][pickK];
+      return x==null?(y==null?0:1):y==null?-1:(x-y)*pickDir;
+    });
+    lines=o.map(i=>all[i]).filter(Boolean); rows=o.map(i=>rows[i]);
+  } else rows=rows.filter(Boolean);
   const sp=rows.map(x=>x.speed_mbps).filter(v=>v!=null), maxSp=Math.max(1,...sp);
   const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
   const lat=rows.map(x=>x.latency_ms), st=r.stats;
@@ -422,7 +431,7 @@ function renderPicked(){
   $('#listn').textContent=`${rows.length} 条`;
   $('#copy').textContent=`一键复制 ${rows.length} 条`;
   $('#metrics').checked=!!c.label_metrics;
-  $('#list').value=S.list;
+  $('#list').value=lines.join('\n');
   $('#pick tbody').innerHTML=rows.map((x,i)=>{
     const s=x.speed_mbps!=null?`<span class="spd">${x.speed_mbps.toFixed(1)} MB/s<i><u style="width:${Math.min(100,x.speed_mbps/maxSp*100)}%"></u></i></span>`:`<span class="mute"${x.speed_err?` title="${esc(x.speed_err)}"`:''}>${x.speed_err?'失败':'未测'}</span>`;
     return `<tr><td class="r mute">${i+1}</td>
@@ -583,6 +592,7 @@ $('#copy').onclick=async()=>{
   toast('已复制 '+t.split('\n').length+' 条');
 };
 $('#pick').onclick=async e=>{const b=e.target.closest('[data-cp]'); if(!b) return; const t=(renderPicked.lines||[])[+b.dataset.cp]; if(!t) return; await copyText(t); toast('已复制：'+t)};
+$('#pick thead').onclick=e=>{const k=e.target.dataset.k; if(!k) return; if(pickK===k) pickDir=-pickDir; else {pickK=k; pickDir=(k==='speed_mbps'||k==='score')?-1:1} renderPicked()};
 $('#view').onclick=e=>{const v=e.target.dataset.v; if(!v) return; $$('#view button').forEach(b=>b.classList.toggle('on',b===e.target)); $('#pickwrap').classList.toggle('hide',v!=='table'); $('#textwrap').classList.toggle('hide',v!=='text')};
 $('#metrics').onchange=async e=>{ try{ await api('/api/config',{...S.config,label_metrics:e.target.checked}); await load(); toast(e.target.checked?'标注已带上延迟和速度':'标注已恢复为纯地区') }catch(err){toast(err.message)} };
 function themeLabel(){ const d=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'); $('#theme').textContent=d==='dark'?'浅色模式':'深色模式'; return d }
