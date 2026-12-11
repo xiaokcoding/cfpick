@@ -41,9 +41,6 @@ pub struct RunOpts {
     pub network: Option<String>,
 }
 
-/// 给入选但没测速的地址补测，最多几遍。
-const SPEED_FILL_PASSES: usize = 4;
-
 /// 跑完整流程。命令行和网页界面都调用这里。
 pub async fn run(
     dir: &DataDir,
@@ -73,9 +70,10 @@ pub async fn run(
     }
     score::rank(&mut fi.rows, &cx.cfg);
     // 测速数量不少于输出条数：入选的地址都要有实测速度。
-    // 补测后排名会变、可能换进没测过的，所以多做几遍。
+    // 补测后排名会变、可能换进没测过的，所以补到没有缺口为止；
+    // 每个地址只测一次，最多把达标地址测完。
     if cx.full && cx.cfg.speed_count >= cx.cfg.total && !cx.speed_urls.is_empty() {
-        for _ in 0..SPEED_FILL_PASSES {
+        loop {
             let missing: std::collections::HashSet<String> =
                 crate::output::select(&fi.rows, &cx.cfg)
                     .iter()
