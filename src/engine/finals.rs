@@ -156,7 +156,9 @@ pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<boo
         let mut per_cc: HashMap<String, usize> = HashMap::new();
         let mut per_seg: HashMap<String, usize> = HashMap::new();
         let mut proxies = 0usize;
+        let mut confirmed = 0usize;
         for r in fi.rows[..fi.n_ip].iter().filter(|r| r.stable) {
+            confirmed += 1;
             proxies += r.proxy as usize;
             *per_cc.entry(r.cc.clone()).or_default() += 1;
             *per_seg.entry(seg_of(r.ip)).or_default() += 1;
@@ -165,7 +167,7 @@ pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<boo
         let need = total.saturating_sub(dom_ok.min(domains));
         let stable = crate::output::select(&fi.rows[..fi.n_ip], &ip_cfg).len();
         // 一个都没达标多半是域名或网络的问题，补测也没用
-        if stable == 0 || stable >= need || fi.rest.is_empty() {
+        if confirmed == 0 || stable >= need || fi.rest.is_empty() {
             break;
         }
         // 多取一半，抵掉复测不过的
