@@ -340,7 +340,7 @@ async fn state(State(app): State<App>, Query(q): Query<StateQ>) -> Api<Json<Valu
         "backlog": *app.backlog.lock().unwrap(),
         "result": result,
         "networks": networks,
-        "list": format_list(&list),
+        "list": format_list(&list, cfg.label_metrics),
         "picked": picked,
         "data_dir": app.dir.path().display().to_string(),
     })))
@@ -508,7 +508,7 @@ async fn export(State(app): State<App>, Query(q): Query<ExportQ>) -> Api<Respons
             "csv",
         ),
         _ => (
-            format!("{}\n", format_list(&rows)),
+            format!("{}\n", format_list(&rows, cfg.label_metrics)),
             "text/plain; charset=utf-8",
             "txt",
         ),

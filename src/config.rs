@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_SOURCES: &str = include_str!("../assets/sources.default.toml");
-pub const SCHEMA: u32 = 5;
+pub const SCHEMA: u32 = 6;
 pub const FALLBACK_DOMAIN: &str = "speed.cloudflare.com";
 
 /// 所有可调参数，都有默认值，不调也能用。
@@ -64,6 +64,8 @@ pub struct Config {
     pub label_style: String,
     /// 反代 IP 标注后缀。
     pub proxy_suffix: String,
+    /// 列表的标注里附带延迟和速度（如 `#HK 45ms 12.3MB/s`）。
+    pub label_metrics: bool,
     /// 决赛复测轮数：每一轮都达标才进最终列表。
     pub confirm_rounds: usize,
     /// 决赛复测时每个地址再发几次 HTTPS 请求（0 关闭），用来识别「TCP 通但 HTTPS 时断时续」的地址。
@@ -96,14 +98,14 @@ impl Default for Config {
             max_loss: 0.25,
             min_speed_mbps: 0.0,
             regions: vec![],
-            speed_count: 20,
+            speed_count: 50,
             speed_url: "https://speed.cloudflare.com/__down?bytes=25000000".into(),
             speed_urls_extra: vec![
                 "https://cloudflaremirrors.com/archlinux/iso/latest/archlinux-x86_64.iso".into(),
                 "https://download.parallels.com/desktop/v17/17.1.1-51537/ParallelsDesktop-17.1.1-51537.dmg".into(),
             ],
             speed_secs: 4.0,
-            total: 50,
+            total: 100,
             per_region: 0,
             per_seg: 2,
             dig_segs: 0,
@@ -113,12 +115,13 @@ impl Default for Config {
             w_jitter: 5.0,
             w_http: 10.0,
             bind: String::new(),
-            domain_count: 10,
-            proxy_count: 5,
+            domain_count: 20,
+            proxy_count: 10,
             ipv6: false,
             proxy: true,
             label_style: "cc".into(),
             proxy_suffix: "反代".into(),
+            label_metrics: true,
             confirm_rounds: 3,
             https_rounds: 3,
             quick_top: 200,
@@ -357,6 +360,22 @@ impl DataDir {
             }
             self.merge_new_default_sources(None)?;
             changed = true;
+        }
+        // 输出配额和测速数量的默认值调大了（100 条、域名 20、反代 10、测速 50）：仍是旧默认值的跟着换，改过的不动
+        if c.schema < 6 {
+            let d = Config::default();
+            if c.total == 50 {
+                c.total = d.total;
+            }
+            if c.speed_count == 20 {
+                c.speed_count = d.speed_count;
+            }
+            if c.domain_count == 10 {
+                c.domain_count = d.domain_count;
+            }
+            if c.proxy_count == 5 {
+                c.proxy_count = d.proxy_count;
+            }
         }
         // 内置来源有新增：补进用户的来源文件
         if c.schema < SCHEMA {

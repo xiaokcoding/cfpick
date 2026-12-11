@@ -56,6 +56,7 @@ pub async fn run(
     let verified = verify::run(&mut cx, &mut cands.pool, &cands.domains, passed.lat).await?;
     let mut fi = finals::select(&mut cx, verified.rows, verified.drows).await?;
     finals::confirm(&mut cx, &mut fi.rows).await?;
+    finals::backfill(&mut cx, &mut fi).await?;
     speed::run(&mut cx, &mut fi.rows, fi.n_ip).await?;
     score::rank(&mut fi.rows, &cx.cfg);
     archive::finish(cx, fi, verified.colos)

@@ -78,17 +78,28 @@ pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
     out
 }
 
-pub fn format_line(r: &Row) -> String {
+/// `metrics`：标注后面附带延迟和速度（没测速的只带延迟）。
+pub fn format_line(r: &Row, metrics: bool) -> String {
     let addr = if r.kind != Kind::Domain && r.ip.is_ipv6() {
         format!("[{}]", r.address)
     } else {
         r.address.clone()
     };
-    format!("{}:{}#{}", addr, r.port, r.label)
+    let mut line = format!("{}:{}#{}", addr, r.port, r.label);
+    if metrics {
+        line.push_str(&format!(" {:.0}ms", r.latency_ms));
+        if let Some(v) = r.speed_mbps {
+            line.push_str(&format!(" {v:.1}MB/s"));
+        }
+    }
+    line
 }
 
-pub fn format_list(rows: &[Row]) -> String {
-    rows.iter().map(format_line).collect::<Vec<_>>().join("\n")
+pub fn format_list(rows: &[Row], metrics: bool) -> String {
+    rows.iter()
+        .map(|r| format_line(r, metrics))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub fn format_csv(rows: &[Row]) -> String {

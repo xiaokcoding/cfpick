@@ -137,6 +137,64 @@ async fn pick_port(cx: &Ctx<'_>, finals: &mut [Row]) -> Result<()> {
     Ok(())
 }
 
+/// 补位每批最少取多少个，最多补几批。
+const BACKFILL_MIN: usize = 20;
+const BACKFILL_ROUNDS: usize = 6;
+
+/// 决赛里达标的 IP 不够输出条数时，从「可用但没进决赛」的地址里按延迟继续取、复测，直到够数或取完。
+pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<()> {
+    let (total, per_region, seg_cap) = (cx.cfg.total, cx.cfg.per_region, cx.cfg.per_seg);
+    let domains = cx.cfg.domain_count.min(total / 2);
+    for _ in 0..BACKFILL_ROUNDS {
+        let mut per_cc: HashMap<String, usize> = HashMap::new();
+        let mut per_seg: HashMap<String, usize> = HashMap::new();
+        let mut stable = 0usize;
+        for r in fi.rows[..fi.n_ip].iter().filter(|r| r.stable) {
+            stable += 1;
+            *per_cc.entry(r.cc.clone()).or_default() += 1;
+            *per_seg.entry(seg_of(r.ip)).or_default() += 1;
+        }
+        let dom_ok = fi.rows[fi.n_ip..].iter().filter(|r| r.stable).count();
+        let need = total.saturating_sub(dom_ok.min(domains));
+        // 一个都没达标多半是域名或网络的问题，补测也没用
+        if stable == 0 || stable >= need || fi.rest.is_empty() {
+            break;
+        }
+        // 多取一半，抵掉复测不过的
+        let want = ((need - stable) * 3 / 2).max(BACKFILL_MIN);
+        let mut batch: Vec<Row> = vec![];
+        let mut keep: Vec<Row> = vec![];
+        for r in std::mem::take(&mut fi.rest) {
+            let a = per_cc.entry(r.cc.clone()).or_default();
+            let b = per_seg.entry(seg_of(r.ip)).or_default();
+            if batch.len() < want
+                && (per_region == 0 || *a < per_region)
+                && (seg_cap == 0 || *b < seg_cap)
+            {
+                *a += 1;
+                *b += 1;
+                batch.push(r);
+            } else {
+                keep.push(r);
+            }
+        }
+        fi.rest = keep;
+        if batch.is_empty() {
+            break;
+        }
+        cx.rep.info(format!(
+            "达标 IP {stable} 个，不够输出条数，再取 {} 个补测",
+            batch.len()
+        ));
+        confirm(cx, &mut batch).await?;
+        cx.stats.finalists += batch.len();
+        let n = batch.len();
+        fi.rows.splice(fi.n_ip..fi.n_ip, batch);
+        fi.n_ip += n;
+    }
+    Ok(())
+}
+
 /// 阶段 5：决赛复测。多轮 TCP 每一轮都达标才算稳定，再多做几次 HTTPS；填了域名时验证节点握手。
 pub(super) async fn confirm(cx: &mut Ctx<'_>, finals: &mut [Row]) -> Result<()> {
     let cfg = &cx.cfg;
