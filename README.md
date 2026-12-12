@@ -36,7 +36,7 @@ cfpick update                           # 更新到最新版本
 1. **候选**：Cloudflare 官方 IP 段抽样、第三方优选 IP、反代 IP、优选域名、手动导入，可选 IPv6。
 2. **筛选**：TCP 延迟 → 对你的域名做 TLS + HTTP 验证并识别机房 → 多轮复测 → WebSocket 握手。
 3. **测速与排序**：下载测速，按速度、延迟、连接失败率、抖动、HTTP 响应头耗时加权评分。
-4. **输出**：默认 50 条，其中优选域名 10 个、反代 IP 最多 5 个。
+4. **输出**：默认 100 条，其中优选域名 20 个、反代 IP 最多 10 个；标注后带实测延迟和速度（`label_metrics`，如 `#HK 45ms 12.3MB/s`）。达标的不够数时会自动从可用地址里继续补测。
 
 历史按网络（出口 ASN）分开保存。再次运行只复测上次的优胜者、来源里的新候选和一小部分官方段，所以很快。
 
@@ -53,12 +53,12 @@ cfpick update                           # 更新到最新版本
 | --- | --- | --- |
 | `domain` | 空 | 你的 edgetunnel 自定义域名 |
 | `ports` | 443 | 测试端口，第一个是主端口 |
-| `total` / `domain_count` / `proxy_count` | 50 / 10 / 5 | 输出总条数 / 域名名额 / 反代 IP 上限 |
+| `total` / `domain_count` / `proxy_count` | 100 / 20 / 10 | 输出总条数 / 域名名额 / 反代 IP 上限 |
 | `per_region` / `per_seg` | 0 / 2 | 每个地区、每个 /24 段最多几条，0 不限 |
 | `regions` | 空 | 指定地区：国家代码（HK）或机房代码（HKG） |
 | `max_latency_ms` / `max_loss` | 500 / 0.25 | 延迟上限 / 连接失败率上限 |
 | `min_speed_mbps` | 0 | 速度下限（MB/s），0 不限 |
-| `speed_count` / `speed_secs` | 20 / 4 | 测速数量 / 单个测速时长（秒） |
+| `speed_count` / `speed_secs` | 100 / 4 | 测速数量 / 单个测速时长（秒） |
 | `ipv6` / `proxy` | 关 / 开 | IPv6 开关 / 反代 IP 开关 |
 | `manual` | 空 | 手动导入的 IP / CIDR / 域名 |
 | `fetch_proxy` | 空 | 抓取来源用的代理 |

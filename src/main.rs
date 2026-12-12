@@ -436,7 +436,7 @@ fn emit(res: &RunResult, cfg: &Config, a: &ExportArgs) -> Result<()> {
     cfg.domain_count = a.domains.unwrap_or(cfg.domain_count);
     let rows = select(&res.rows, &cfg);
     let text = match a.format.as_str() {
-        "txt" => format_list(&rows),
+        "txt" => format_list(&rows, cfg.label_metrics),
         "csv" => format_csv(&rows),
         "json" => serde_json::to_string_pretty(&rows)?,
         f => bail!("不支持的格式：{f}（可用 txt / csv / json）"),

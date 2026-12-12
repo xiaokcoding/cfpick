@@ -10,9 +10,16 @@ const HTTP_FACTOR: f64 = 4.0;
 
 /// 给决赛行打分、排序：稳定的在前，其余按综合评分。
 pub(super) fn rank(finals: &mut [Row], cfg: &Config) {
-    let b = Benchmarks::compute(finals);
     for r in finals.iter_mut() {
         r.streak = if r.stable { r.streak + 1 } else { 0 };
+    }
+    rescore(finals, cfg);
+}
+
+/// 只重算评分和排序，不动连续达标次数。
+pub(super) fn rescore(finals: &mut [Row], cfg: &Config) {
+    let b = Benchmarks::compute(finals);
+    for r in finals.iter_mut() {
         r.score = score(
             r,
             cfg,
