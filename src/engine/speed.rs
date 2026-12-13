@@ -60,7 +60,7 @@ pub(super) async fn run(
             finals[*i].stable
                 && (need_speed
                     || ip_pick.contains(i)
-                    || (*i >= n_ip && *i < n_ip + cfg.domain_count))
+                    || (*i >= n_ip && *i - n_ip < cfg.domain_slots()))
         })
         .collect();
     if let Some(keys) = only {

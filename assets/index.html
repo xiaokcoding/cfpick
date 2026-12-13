@@ -1,655 +1,697 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>cfpick · Cloudflare 优选</title>
-<link rel="icon" href="data:,">
-<script>(function(){var t=localStorage.getItem('cfpick-theme');if(t)document.documentElement.dataset.theme=t})()</script>
-<style>
-:root{--bg:#fafafa;--card:#fff;--side:#fff;--line:#e4e4e7;--text:#18181b;--mute:#71717a;--pri:#f6821f;--pri2:#dd6b0a;--prisoft:#fff3e8;--ok:#16a34a;--oksoft:#e8f7ee;--mid:#ca8a04;--midsoft:#fdf6dc;--bad:#dc2626;--badsoft:#fdecec;--warnbg:#fffbeb;--warnline:#f5d98b;--chip:#f4f4f5;--hover:#f4f4f5;--shadow:0 1px 2px rgba(0,0,0,.05)}
-:root[data-theme=dark]{--bg:#09090b;--card:#111113;--side:#0d0d0f;--line:#27272a;--text:#fafafa;--mute:#a1a1aa;--prisoft:#3a2410;--ok:#4ade80;--oksoft:#12301e;--mid:#facc15;--midsoft:#33290b;--bad:#f87171;--badsoft:#3a1616;--warnbg:#2c230c;--warnline:#6b5520;--chip:#1f1f23;--hover:#1c1c20;--shadow:none}
-@media(prefers-color-scheme:dark){:root:not([data-theme]){--bg:#09090b;--card:#111113;--side:#0d0d0f;--line:#27272a;--text:#fafafa;--mute:#a1a1aa;--prisoft:#3a2410;--ok:#4ade80;--oksoft:#12301e;--mid:#facc15;--midsoft:#33290b;--bad:#f87171;--badsoft:#3a1616;--warnbg:#2c230c;--warnline:#6b5520;--chip:#1f1f23;--hover:#1c1c20;--shadow:none}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-.app{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:100vh}
-aside{background:var(--side);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
-.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px}
-.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#fbad41,#f6821f);display:grid;place-items:center;color:#fff;font-weight:700}
-.brand b{font-size:16px;letter-spacing:-.01em}.brand small{display:block;color:var(--mute);font-size:11.5px;line-height:1.2}
-#tabs{display:flex;flex-direction:column;gap:2px}
-#tabs button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px;color:var(--mute);font-weight:500;display:flex;gap:10px;align-items:center}
-#tabs button:hover{background:var(--hover);color:var(--text)}
-#tabs button.on{background:var(--hover);color:var(--text)}
-#tabs button.on::before{background:var(--pri)}
-#tabs button::before{content:"";width:3px;height:14px;border-radius:2px;background:transparent}
-.foot{margin-top:auto;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--mute);padding:0 4px}
-main{padding:20px 24px 40px;max-width:1320px;width:100%}
-.topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.page-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:18px 0 12px}
-.page-h h2{margin:0;font-size:20px;letter-spacing:-.02em}
-.sub,.mute{color:var(--mute)}.sub{font-size:13px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
-.card.flush{padding:0;overflow:hidden}
-.card-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--line)}
-.card-h h3{margin:0}
-.card-f{padding:10px 16px;border-top:1px solid var(--line);color:var(--mute);font-size:13px}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.grow{flex:1;min-width:200px}.right{margin-left:auto}
-input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0;outline:none}
-input:focus,select:focus,textarea:focus{border-color:var(--pri);box-shadow:0 0 0 3px var(--prisoft)}
-input[type=checkbox]{width:16px;height:16px;padding:0;accent-color:var(--pri);box-shadow:none}
-textarea{width:100%;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:13px}
-button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:500;white-space:nowrap}
-button:hover{background:var(--hover)}
-button:disabled{opacity:.5;cursor:not-allowed}
-button.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
-button.pri:hover{background:var(--pri2);border-color:var(--pri2)}
-button.big{padding:9px 22px;font-size:15px}
-button.sm{padding:3px 9px;font-size:12.5px}
-button.ghost{border-color:transparent;background:none;color:var(--mute)}
-button.ghost:hover{background:var(--hover);color:var(--text)}
-button.danger{color:var(--bad)}
-a{color:inherit;text-decoration:none}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{border:0;border-radius:0;padding:6px 12px;color:var(--mute);background:none}
-.seg button.on{background:var(--hover);color:var(--text)}
-.warn{background:var(--warnbg);border:1px solid var(--warnline);border-radius:10px;padding:9px 12px;margin-top:10px}
-.err{background:var(--badsoft);border:1px solid var(--bad);color:var(--bad);border-radius:10px;padding:9px 12px;margin-top:10px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow)}
-.kpi span{color:var(--mute);font-size:12.5px}.kpi b{display:block;font-size:24px;letter-spacing:-.02em;line-height:1.25;font-variant-numeric:tabular-nums}.kpi b small{font-size:13px;font-weight:500;color:var(--mute);margin-left:3px}.kpi em{font-style:normal;color:var(--mute);font-size:12px}
-.stage{display:grid;grid-template-columns:150px 1fr 190px;gap:10px;align-items:center;margin:5px 0;font-size:13px}
-.stage>*{min-width:0}
-.bar{height:6px;background:var(--chip);border-radius:3px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--pri);width:0;transition:width .2s}
-.bar.done i{background:var(--ok)}
-.num{color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
-#log{max-height:140px;overflow:auto;font-size:12.5px;color:var(--mute);margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
-#log .w{color:var(--pri2)}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
-tbody tr:last-child td{border-bottom:0}
-tbody tr:hover td{background:var(--hover)}
-td.wrapc{white-space:normal;word-break:break-all;max-width:340px}
-th{color:var(--mute);font-weight:500;font-size:12.5px;user-select:none;background:var(--card);position:sticky;top:0;z-index:1}
-th.s{cursor:pointer}th.s:hover{color:var(--text)}
-td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
-.scroll{overflow:auto}.tall{max-height:620px}
-.chip{display:inline-block;background:var(--chip);border-radius:6px;padding:1px 8px;font-size:12px;font-weight:500}
-.chip.px{background:var(--prisoft);color:var(--pri2)}
-.chip.ok{background:var(--oksoft);color:var(--ok)}.chip.mid{background:var(--midsoft);color:var(--mid)}.chip.bad{background:var(--badsoft);color:var(--bad)}
-.lat{font-variant-numeric:tabular-nums;min-width:58px;text-align:right}
-.spd{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
-.spd i{display:block;width:56px;height:5px;border-radius:3px;background:var(--chip);overflow:hidden}
-.spd i u{display:block;height:100%;background:var(--pri);border-radius:3px}
-.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
-.addr{cursor:pointer}.addr:hover{color:var(--pri2)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px 18px}
-.f label{display:block;font-weight:500;margin-bottom:4px}
-.f input,.f select{width:100%}
-.f small{color:var(--mute);display:block;margin-top:3px;font-size:12.5px}
-.f.chk label{display:flex;gap:8px;align-items:center}
-.f.chk input{width:16px;flex:none}
-h3{margin:0 0 10px;font-size:15px;letter-spacing:-.01em}
-.stat{display:flex;gap:18px;flex-wrap:wrap;color:var(--mute);font-size:13px}
-.stat b{color:var(--text)}
-dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);width:min(560px,92vw);padding:18px}
-dialog::backdrop{background:rgba(0,0,0,.5)}
-.hide{display:none!important}
-tr.off td{opacity:.5}
-#toast{position:fixed;right:24px;bottom:24px;background:var(--text);color:var(--bg);padding:9px 16px;border-radius:10px;opacity:0;transform:translateY(8px);transition:all .2s;pointer-events:none;font-weight:500;z-index:9}
-#toast.on{opacity:1;transform:none}
-@media(max-width:820px){
-  .app{grid-template-columns:minmax(0,1fr)}
-  aside{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}
-  .brand{padding:0 8px 0 0}.brand small{display:none}
-  #tabs{flex-direction:row;flex:1}#tabs button::before{display:none}
-  .foot{margin:0;flex-direction:row;align-items:center}
-  main{padding:14px 12px 30px}
-  .stage{grid-template-columns:1fr auto}.stage .bar{grid-column:1/3;grid-row:2}
-}
-</style>
-</head>
-<body>
-<div class="app">
-<aside>
-  <div class="brand"><div class="logo">cf</div><div><b>cfpick</b><small>Cloudflare 优选</small></div></div>
-  <nav id="tabs">
-    <button data-t="result" class="on">优选结果</button>
-    <button data-t="sources">来源</button>
-    <button data-t="settings">参数</button>
-    <button data-t="history">历史</button>
-  </nav>
-  <div class="foot">
-    <span id="ver"></span>
-    <button id="upd" class="sm" title="检查有没有新版本">检查更新</button>
-    <button id="theme" class="sm" title="切换浅色 / 深色">深色模式</button>
-  </div>
-</aside>
-<main>
-<div class="card" style="margin-bottom:0">
-  <div class="topbar">
-    <input id="domain" class="grow" placeholder="你的 edgetunnel 域名，例如 edge.example.com（用它验证「真正能当节点用」）" spellcheck="false">
-    <select id="mode" title="测试方式">
-      <option value="auto">自动（有历史就复测）</option>
-      <option value="quick">日常复测</option>
-      <option value="full">全量扫描</option>
-    </select>
-    <button class="pri big" id="go">开始测试</button>
-    <button id="stop" class="hide danger">取消</button>
-  </div>
-  <div id="progress" class="hide" style="margin-top:12px">
-    <div id="stages"></div>
-    <div id="log"></div>
-  </div>
-</div>
-<div id="alerts"></div>
-
-<section id="t-result">
-  <div class="page-h"><h2>优选结果</h2><span class="sub" id="netinfo"></span><span class="sub right" id="resmeta"></span></div>
-  <div class="card" id="noresult">还没有结果。在上面填你的 edgetunnel 域名（不填也能测，但结果可能对你的域名不准），点「开始测试」。第一次是全量扫描，需要几分钟；之后每次复测快得多。</div>
-  <div id="hasresult" class="hide">
-    <div class="kpis" id="kpis"></div>
-    <div class="card flush">
-      <div class="card-h">
-        <h3>优选列表</h3><span class="mute" id="listn"></span>
-        <span class="row right">
-          <label class="row" style="gap:6px" title="复制出来的每一行标注后面带上延迟和速度，如 #HK 45ms 12.3MB/s"><input type="checkbox" id="metrics">标注带延迟 / 速度</label>
-          <span class="seg" id="view"><button data-v="table" class="on">表格</button><button data-v="text">文本</button></span>
-          <a id="dltxt"><button>导出 TXT</button></a>
-          <a id="dlcsv"><button title="下面「全部结果」里的所有行，含未入选的">导出 CSV</button></a>
-          <button id="copy" class="pri">一键复制</button>
-        </span>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cfpick · Cloudflare 网络优选</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%232563eb' d='M10 34a10 10 0 0 1-3-19 13 13 0 0 1 25-1 10 10 0 0 1-2 20Z'/%3E%3Cpath fill='white' d='M24 7 11 23h8l-3 10 13-15h-8z'/%3E%3C/svg%3E"
+    />
+    <script>
+      const theme = localStorage.getItem('cfpick-theme');
+      document.documentElement.dataset.theme =
+        theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5" /></symbol>
+      <symbol id="i-stack" viewBox="0 0 24 24">
+        <path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5" />
+      </symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path
+          d="M4 7h5m5 0h6M4 17h8m5 0h3 M14 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M17 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0"
+        />
+      </symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M12 7v5l3 2" /></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 13a9 9 0 1 1-10-10 7.3 7.3 0 0 0 10 10Z" /></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <path
+          d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5M18.5 18.5L20 20M4 20l1.5-1.5m13-13L20 4"
+        />
+      </symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path d="M3 4v5h5M3 9a9 9 0 0 1 17-1m1 12v-5h-5m5 0a9 9 0 0 1-17 1" />
+      </symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24">
+        <path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2a16 16 0 0 0 0 20 16 16 0 0 0 0-20" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 16v-5m0-3v-.1" />
+      </symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24">
+        <path d="M3.5 18a10 10 0 1 1 17 0zM10 15l6-7m-4-3v1M5 12h1m12 0h1" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4q0-2 2-1l13 8q1.5 1 0 2L8 21q-2 1-2-1z" /></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><path d="M5 5h14v14H5z" /></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></symbol>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16q0 2 2 2h16M8 15v-5m5 5V5m5 10V8" /></symbol>
+      <symbol id="i-port" viewBox="0 0 24 24"><path d="M3 4h18v12h-5v4H8v-4H3zM8 8v3m4-3v3m4-3v3" /></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24">
+        <path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12v.1" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 2v13m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h12v12H9zM5 15H3V3h12v2" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" /></symbol>
+    </svg>
+    <header>
+      <div class="container navbar">
+        <div class="brand">
+          <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+            <defs>
+              <linearGradient id="blue" x2=".5" y2="1">
+                <stop stop-color="#4e9bff" />
+                <stop offset="1" stop-color="#205aff" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#blue)" d="M10 34a10 10 0 0 1-3-19 13 13 0 0 1 25-1 10 10 0 0 1-2 20Z" />
+            <path fill="white" d="M24 7 11 23h8l-3 10 13-15h-8z" />
+          </svg>
+          cfpick
+          <span id="ver"></span>
+        </div>
+        <nav id="tabs" aria-label="主导航">
+          <button data-t="result" aria-current="page">
+            <svg class="icon pulse" aria-hidden="true"><use href="#i-pulse" /></svg>
+            优选测试
+          </button>
+          <button data-t="sources">
+            <svg class="icon stack" aria-hidden="true"><use href="#i-stack" /></svg>
+            来源管理
+          </button>
+          <button data-t="settings">
+            <svg class="icon sliders" aria-hidden="true"><use href="#i-sliders" /></svg>
+            参数设置
+          </button>
+          <button data-t="history">
+            <svg class="icon history" aria-hidden="true"><use href="#i-history" /></svg>
+            历史记录
+          </button>
+        </nav>
+        <div class="tools">
+          <button id="upd" class="ghost" aria-label="检查更新" title="检查更新，GitHub 连接失败时自动尝试备用镜像">
+            <svg class="icon refresh" aria-hidden="true"><use href="#i-refresh" /></svg>
+            <span>检查更新</span>
+          </button>
+          <button id="theme" class="ghost">
+            <svg class="icon moon" aria-hidden="true"><use href="#i-moon" /></svg>
+            <svg class="icon sun" aria-hidden="true"><use href="#i-sun" /></svg>
+          </button>
+        </div>
       </div>
-      <div class="scroll tall" id="pickwrap"><table id="pick">
-        <thead><tr><th class="r">#</th><th>地址</th><th>标注</th><th>类型</th><th>机房</th><th class="s r" data-k="latency_ms" title="点击排序，复制顺序跟着变">延迟</th><th class="s r" data-k="jitter_ms">抖动</th><th class="s r" data-k="speed_mbps">速度</th><th class="s r" data-k="score">评分</th><th></th></tr></thead><tbody></tbody></table></div>
-      <div id="textwrap" class="hide" style="padding:12px 16px"><textarea id="list" rows="22" readonly spellcheck="false"></textarea></div>
-      <div class="card-f" id="listhint"></div>
-    </div>
-    <div class="card" id="colocard">
-      <div class="row" style="margin-bottom:8px"><h3 style="margin:0">机房分布</h3><span class="mute">每个机房的可用 IP 数和最低延迟。点一下把它加入或移出「指定地区」，之后的测试只在选中的机房里挑。</span></div>
-      <div id="colos" class="row" style="gap:6px"></div>
-      <div class="mute" id="regnow" style="margin-top:6px"></div>
-    </div>
-    <div class="card flush">
-      <div class="card-h">
-        <h3>全部结果</h3><span class="mute" id="rown"></span>
-        <span class="row right">
-          <input id="q" placeholder="筛选：地址 / 地区 / 来源" style="width:200px">
-          <select id="fkind"><option value="">全部类型</option><option value="ip">官方段内 IP</option><option value="proxy">反代 IP</option><option value="domain">优选域名</option></select>
-          <select id="fcc"><option value="">全部地区</option></select>
-          <label class="row" style="gap:5px" title="取消后还会显示没达标的，以及可用但没进决赛的地址"><input type="checkbox" id="fstable" checked>只看达标</label>
-        </span>
+    </header>
+    <main class="container">
+      <button id="running-link" class="hide">
+        <svg class="icon pulse" aria-hidden="true"><use href="#i-pulse" /></svg>
+        测试正在进行，查看进度
+        <svg class="icon arrow" aria-hidden="true"><use href="#i-arrow" /></svg>
+      </button>
+      <div id="alerts" role="alert"></div>
+      <section id="t-result">
+        <div class="intro">
+          <svg class="atlas" viewBox="0 0 590 172" aria-hidden="true">
+            <defs>
+              <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse">
+                <circle cx="2.5" cy="2.5" r="1.55" fill="currentColor" />
+              </pattern>
+              <radialGradient id="fade">
+                <stop offset=".43" stop-color="white" />
+                <stop offset="1" stop-color="white" stop-opacity="0" />
+              </radialGradient>
+              <mask id="edges"><ellipse cx="295" cy="89" rx="324" ry="114" fill="url(#fade)" /></mask>
+              <g id="node" fill="#3278ff">
+                <circle r="14" opacity=".1" />
+                <circle r="9" opacity=".22" />
+                <circle r="5" stroke="white" stroke-width="2" />
+              </g>
+            </defs>
+            <g mask="url(#edges)">
+              <path
+                fill="url(#dots)"
+                d="M0 50l25-21 41-8 20 6 18-6 10-12 41-3 12 17-29 16 15 13 12-23 22 15 17 18-44 10-30 27 5 15-23-13-28-2-14-31-14-20-25 13-17-3z
+      M162 4l82-4-13 21-26 7-23 9z M117 108l19 6 16-2 29 17 20 5-15 23-20 9-21 25-9-24-18-16 8-27z
+      M234 69l17-12-3-10 14-7 5 11 14-9-14-6 23-20 17 10 13-7 28-1 28-14 47 2 18 9 46-5 15 9 43-1 40 16-28 12-15 22-9-16-24-6-16 12 5 9-10 17-25 2-9 20-16 5-12 18-18-26-12-4-20 29-14-32-18-3-19 17-18-22-10-2-28-21-17 3-8 13-15-9-18 5z
+      M234 81l37-6 26 11 17 4 10 21 16 1-20 22-1 13-24 27-13-1-10-31-10-16-29-4-16-16z
+      M333 151l8-17 3 13-8 12z M503 74l-8 19-11 4 15-21z M429 127l21 9 28-11 10 12 27 3 4 12-34-6-27 3-18-7z M476 166l30-18 18 6 13-8 13 28-36 15z"
+              />
+            </g>
+            <g stroke="#4384ff" stroke-width="1.35" fill="none">
+              <path opacity=".8" d="M104 79Q185 -9 281 61Q366 1 454 84" />
+              <path opacity=".55" d="M154 133Q189 63 281 61M281 61Q390 46 430 120M454 84Q501 61 527 120" />
+              <path
+                stroke-dasharray="4 4"
+                opacity=".64"
+                d="M104 79Q147 82 154 133M281 61Q341 69 377 108Q400 73 454 84M430 120Q477 91 527 120"
+              />
+            </g>
+            <use href="#node" x="104" y="79" />
+            <use href="#node" x="281" y="61" />
+            <use href="#node" x="454" y="84" />
+            <g fill="#609aff" stroke="white" stroke-width="1.5">
+              <circle cx="154" cy="133" r="4" />
+              <circle cx="377" cy="108" r="4" />
+              <circle cx="430" cy="120" r="4" />
+              <circle cx="527" cy="120" r="4" />
+            </g>
+          </svg>
+          <h1>Cloudflare 网络优选</h1>
+          <p>实测当前网络下的 IP 和域名，生成优选列表。</p>
+        </div>
+        <div class="card launch">
+          <div class="controls">
+            <div class="f">
+              <label for="domain">验证域名</label>
+              <button class="help ghost" aria-expanded="false" aria-controls="domain-help" aria-label="验证域名说明">
+                <svg class="icon info" aria-hidden="true"><use href="#i-info" /></svg>
+              </button>
+              <div class="hide" id="domain-help">
+                建议填写自己的验证域名。留空将使用 speed.cloudflare.com 验证，结果可能不适用于你的域名。
+              </div>
+              <div class="field">
+                <svg class="icon globe" aria-hidden="true"><use href="#i-globe" /></svg>
+                <input
+                  id="domain"
+                  placeholder="如 edge.example.com"
+                  aria-describedby="domain-help"
+                  spellcheck="false"
+                  autocapitalize="none"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+            <div class="f">
+              <label for="mode">测试模式</label>
+              <div class="field">
+                <svg class="icon gauge" aria-hidden="true"><use href="#i-gauge" /></svg>
+                <select id="mode">
+                  <option value="auto">自动（优先复测）</option>
+                  <option value="quick">日常复测</option>
+                  <option value="full">全量扫描</option>
+                </select>
+                <svg class="icon down" aria-hidden="true"><use href="#i-down" /></svg>
+              </div>
+            </div>
+            <div class="launch-summary">
+              <button class="ghost" data-page="sources">
+                <span><svg class="icon stack" aria-hidden="true"><use href="#i-stack" /></svg>已启用来源</span>
+                <b id="source-count">—</b>
+              </button>
+              <span>
+                <span><svg class="icon port" aria-hidden="true"><use href="#i-port" /></svg>测试端口</span>
+                <b id="ports">—</b>
+              </span>
+              <span>
+                <span><svg class="icon target" aria-hidden="true"><use href="#i-target" /></svg>输出目标</span>
+                <b id="total">—</b>
+              </span>
+            </div>
+            <div class="launch-actions">
+              <button data-page="settings">
+                <svg class="icon sliders" aria-hidden="true"><use href="#i-sliders" /></svg>
+                调整参数
+              </button>
+              <button class="pri" id="go" disabled>
+                <svg class="icon play" aria-hidden="true"><use href="#i-play" /></svg>
+                开始测试
+              </button>
+              <button id="stop" class="hide danger">
+                <svg class="icon stop" aria-hidden="true"><use href="#i-stop" /></svg>
+                取消测试
+              </button>
+            </div>
+          </div>
+        </div>
+        <details id="progress" class="card hide">
+          <summary>
+            <span>
+              <svg class="icon pulse" aria-hidden="true"><use href="#i-pulse" /></svg>
+              <b id="progress-title">测试进度</b>
+            </span>
+            <span class="mute" id="run-net"></span>
+          </summary>
+          <div id="stages"></div>
+          <details open>
+            <summary>运行日志</summary>
+            <div id="log" role="log"></div>
+          </details>
+        </details>
+        <div id="noresult" class="card flush">
+          <div class="card-h">
+            <h2>
+              <svg class="icon chart" aria-hidden="true"><use href="#i-chart" /></svg>
+              优选结果
+            </h2>
+            <span class="status right" id="status" role="status">加载中</span>
+          </div>
+          <div class="empty">
+            <svg class="empty-art" viewBox="0 0 200 128" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="layer" x2=".8" y2="1">
+                  <stop stop-color="#f7fbff" />
+                  <stop offset="1" stop-color="#c0d8ff" />
+                </linearGradient>
+                <linearGradient id="wall">
+                  <stop stop-color="#cde2ff" />
+                  <stop offset=".5" stop-color="#afceff" />
+                  <stop offset=".51" stop-color="#8db6fc" />
+                  <stop offset="1" stop-color="#649cfa" />
+                </linearGradient>
+                <g id="server" stroke-linejoin="round">
+                  <path d="M48 43h89v15q0 3-5 5L99 80q-6 3-13 0L53 63q-5-2-5-5z" fill="url(#wall)" stroke="#75a8fa" />
+                  <path
+                    d="M53 37l33-17q6-3 13 0l33 17q10 5 0 10L99 64q-6 3-13 0L53 47q-10-5 0-10z"
+                    fill="url(#layer)"
+                    stroke="#8cb6fc"
+                  />
+                  <path d="M58 56l12 6" stroke="#498aff" stroke-width="3" stroke-linecap="round" />
+                  <circle cx="80" cy="67" r="1.7" fill="#fff" />
+                </g>
+              </defs>
+              <ellipse cx="98" cy="100" rx="65" ry="15" fill="#4585fa" opacity=".09" />
+              <use href="#server" y="24" />
+              <use href="#server" y="-1" />
+              <path
+                d="M75 42h10l6-7 6 13 5-6h9"
+                stroke="#629cff"
+                stroke-width="3"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+              <path d="M147 90l15 16" stroke="#2264e8" stroke-width="10" stroke-linecap="round" />
+              <circle cx="130" cy="75" r="22" fill="#eaf4ff" fill-opacity=".9" stroke="#367df6" stroke-width="6" />
+              <path d="M117 75q1-10 11-12" stroke="#fff" stroke-width="5" stroke-linecap="round" />
+              <path
+                d="M29 48v10m-5-5h10m118-35v12m-6-6h12M40 92v6m-3-3h6"
+                stroke="#84afff"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+              <g fill="#99c1ff">
+                <circle cx="51" cy="18" r="2.5" />
+                <circle cx="175" cy="65" r="3" />
+                <circle cx="18" cy="77" r="2" />
+              </g>
+            </svg>
+            <h3>暂无优选结果</h3>
+            <p>
+              点击「开始测试」获取优选列表。
+              <span>首次全量扫描需要几分钟。</span>
+            </p>
+          </div>
+        </div>
+        <div id="hasresult" class="hide">
+          <div class="page-h result-heading">
+            <h2>
+              <svg class="icon chart" aria-hidden="true"><use href="#i-chart" /></svg>
+              优选结果
+            </h2>
+            <span class="sub" id="netinfo"></span>
+            <span class="sub right" id="resmeta"></span>
+          </div>
+          <div class="kpis" id="kpis"></div>
+          <div class="card flush results">
+            <nav id="result-nav" class="subnav" aria-label="测试结果视图">
+              <button aria-controls="picked-panel" aria-pressed="true">
+                优选列表
+                <span id="listn"></span>
+              </button>
+              <button aria-controls="all-panel" aria-pressed="false">
+                全部结果
+                <span id="alln"></span>
+              </button>
+              <button aria-controls="colocard" aria-pressed="false">
+                机房分布
+                <span id="colon"></span>
+              </button>
+            </nav>
+            <div id="picked-panel">
+              <div class="card-h">
+                <span class="row grow">
+                  <label
+                    class="row"
+                    style="gap: 6px"
+                    title="复制出来的每一行标注后面带上延迟和速度，如 #HK 45ms 12.3MB/s"
+                  >
+                    <input type="checkbox" id="metrics" />
+                    标注带延迟 / 速度
+                  </label>
+                  <select class="mobile-sort" id="pick-sort" aria-label="优选排序">
+                    <option disabled selected>排序</option>
+                  </select>
+                  <span class="seg right" id="view">
+                    <button data-v="table" aria-pressed="true">表格</button>
+                    <button data-v="text" aria-pressed="false">文本</button>
+                  </span>
+                  <a class="button" id="dltxt">
+                    <svg class="icon download" aria-hidden="true"><use href="#i-download" /></svg>
+                    TXT
+                  </a>
+                  <a class="button" id="dlcsv" title="导出全部结果，含未入选地址">
+                    <svg class="icon download" aria-hidden="true"><use href="#i-download" /></svg>
+                    CSV
+                  </a>
+                  <button id="copy" class="pri">
+                    <svg class="icon copy" aria-hidden="true"><use href="#i-copy" /></svg>
+                    <span>一键复制</span>
+                  </button>
+                </span>
+              </div>
+              <div id="pickwrap">
+                <table id="pick">
+                  <thead>
+                    <tr>
+                      <th class="r">#</th>
+                      <th>地址</th>
+                      <th>标注</th>
+                      <th>类型</th>
+                      <th>机房</th>
+                      <th class="s r" data-k="latency_ms" title="点击排序，复制顺序跟着变">延迟</th>
+                      <th class="s r" data-k="jitter_ms">抖动</th>
+                      <th class="s r" data-k="speed_mbps">速度</th>
+                      <th class="s r" data-k="score">评分</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div id="textwrap" class="hide" style="padding: 12px 16px">
+                <textarea id="list" aria-label="优选列表文本" rows="14" readonly spellcheck="false"></textarea>
+              </div>
+              <div class="pager" id="pick-pages"></div>
+              <div class="card-f" id="listhint"></div>
+            </div>
+            <div id="colocard" class="hide">
+              <div class="card-h">
+                <span class="mute">点击蓝点或列表选择机房，下次测试生效。机房位置为近似值。</span>
+                <div class="row right">
+                  <input
+                    type="search"
+                    id="colo-query"
+                    aria-label="搜索机房、城市或地区"
+                    placeholder="搜索机房、城市或地区"
+                  />
+                  <select id="colo-sort" aria-label="机房排序">
+                    <option value="count">可用 IP 从多到少</option>
+                    <option value="latency">最低延迟从低到高</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row" id="regnow"></div>
+              <div class="geo-layout">
+                <div class="map-box">
+                  <div class="world" id="geo-viewport" role="group" aria-label="全球机房地图">
+                    <div class="map-plane">
+                      <svg class="geography" viewBox="0 0 1080 511" preserveAspectRatio="none" aria-hidden="true">
+                        <g id="land" fill-rule="evenodd"></g>
+                      </svg>
+                      <div id="markers"></div>
+                    </div>
+                    <div class="map-actions">
+                      <button title="放大地图" aria-label="放大地图" id="geo-in">+</button>
+                      <button title="缩小地图" aria-label="缩小地图" id="geo-out">−</button>
+                      <button title="重置地图" aria-label="重置地图" id="geo-reset">
+                        <svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>
+                      </button>
+                    </div>
+                    <div id="geo-tip" class="hide" role="tooltip"></div>
+                    <span id="geo-status" role="status">正在加载地图…</span>
+                  </div>
+                  <div class="map-key">
+                    <div id="latency-key"></div>
+                    <div>
+                      <b>机房可用 IP</b>
+                      少
+                      <i></i>
+                      <i></i>
+                      <i></i>
+                      多
+                    </div>
+                  </div>
+                </div>
+                <div class="geo-index">
+                  <div class="colo-scroll" id="colo-scroll" role="region" aria-label="机房列表" tabindex="0">
+                    <div class="colo-row colo-axis">
+                      <span>机房</span>
+                      <span>可用 IP</span>
+                      <span>最低延迟</span>
+                    </div>
+                    <div id="colos"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="hide" id="all-panel">
+              <div class="card-h">
+                <span class="mute" id="rown" role="status"></span>
+                <span class="row right">
+                  <input id="q" aria-label="筛选地址、地区或来源" type="search" placeholder="筛选地址、地区或来源" />
+                  <select class="mobile-sort" id="tbl-sort" aria-label="结果排序">
+                    <option disabled selected>排序</option>
+                  </select>
+                  <select id="fkind" aria-label="类型">
+                    <option value="">全部类型</option>
+                    <option value="ip">官方段内 IP</option>
+                    <option value="proxy">反代 IP</option>
+                    <option value="domain">优选域名</option>
+                  </select>
+                  <select id="fcc" aria-label="地区">
+                    <option value="">全部地区</option>
+                  </select>
+                  <label class="row" style="gap: 5px" title="取消后还会显示没达标的，以及可用但没进决赛的地址">
+                    <input type="checkbox" id="fstable" checked />
+                    只看达标
+                  </label>
+                </span>
+              </div>
+              <div>
+                <table id="tbl">
+                  <thead>
+                    <tr>
+                      <th>状态</th>
+                      <th class="s" data-k="address">地址</th>
+                      <th class="s" data-k="label">标注</th>
+                      <th class="s" data-k="kind">类型</th>
+                      <th class="s" data-k="colo">机房</th>
+                      <th class="s r" data-k="latency_ms">延迟</th>
+                      <th class="s r" data-k="loss" title="TCP 握手失败次数占比，不是 ICMP 丢包率">失败率</th>
+                      <th class="s r" data-k="jitter_ms" title="决赛复测里各次握手延迟的波动">抖动</th>
+                      <th class="s r" data-k="http_ms" title="TCP / TLS 建连到收到完整 HTTP 响应头的耗时">
+                        HTTP 耗时
+                      </th>
+                      <th class="s r" data-k="speed_mbps">速度</th>
+                      <th class="s r" data-k="score">评分</th>
+                      <th class="s r" data-k="streak" title="连续多少次测试都达标">连续达标</th>
+                      <th class="r">详情</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="pager" id="all-pages"></div>
+              <div class="card-f"><div class="stat" id="stats"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="t-sources" class="hide">
+        <div class="page-h">
+          <h1>来源管理</h1>
+          <span class="sub" id="srcn"></span>
+          <span class="row right">
+            <button id="srcadd" class="pri">
+              <svg class="icon plus" aria-hidden="true"><use href="#i-plus" /></svg>
+              添加来源
+            </button>
+            <button id="import-open">手动导入</button>
+            <button id="srcreset">恢复内置清单</button>
+          </span>
+        </div>
+        <div class="card flush source-panel">
+          <div class="source-family-bar">
+            <div class="seg" id="source-families" role="group" aria-label="来源协议">
+              <button data-family="ipv4" aria-pressed="true">IPv4 / 通用 <span></span></button>
+              <button data-family="ipv6" aria-pressed="false">IPv6 <span></span></button>
+              <button data-family="" aria-pressed="false">全部协议 <span></span></button>
+            </div>
+          </div>
+          <nav id="source-categories" class="subnav" aria-label="来源类别"></nav>
+          <div class="card-h filters">
+            <input type="search" id="src-query" aria-label="搜索来源" placeholder="搜索名称、网址或内容" />
+            <select id="src-enabled" aria-label="启用状态">
+              <option value="">全部状态</option>
+              <option value="true">已启用</option>
+              <option value="false">已停用</option>
+            </select>
+            <span class="mute" id="src-matches" role="status"></span>
+            <label class="row right">
+              <input type="checkbox" id="src-page-select" />
+              全选本页
+            </label>
+            <div class="row hide" id="batch">
+              <span id="selected-count"></span>
+              <button class="sm" id="batch-on">批量启用</button>
+              <button class="sm" id="batch-off">批量停用</button>
+              <button class="sm ghost" id="batch-clear">取消选择</button>
+            </div>
+          </div>
+          <div id="source-grid"></div>
+          <div class="pager" id="src-pages"></div>
+          <div class="card-f">抓取失败时会使用上次成功的结果。反代 IP 还需在「参数设置 → 测试选项」中启用。</div>
+        </div>
+        <dialog id="import-dialog" aria-label="手动导入">
+          <h3><label for="manual">手动导入</label></h3>
+          <div class="mute" style="margin-bottom: 8px">每行一个 IP、CIDR 或域名，会和其他来源一起参加测试。</div>
+          <textarea
+            id="manual"
+            rows="5"
+            spellcheck="false"
+            placeholder="104.16.1.2&#10;172.64.0.0/24&#10;example.com"
+          ></textarea>
+          <div class="row dialog-actions">
+            <button id="import-close">关闭</button>
+            <button class="pri" id="manualsave">保存</button>
+          </div>
+          <div id="manual-error" class="err hide" role="alert"></div>
+        </dialog>
+      </section>
+
+      <section id="t-settings" class="hide">
+        <div class="page-h">
+          <h1>参数设置</h1>
+          <span class="sub" id="datadir"></span>
+          <span class="row right">
+            <button id="cfgreset">恢复默认</button>
+            <button class="pri" id="cfgsave">
+              <svg class="icon check" aria-hidden="true"><use href="#i-check" /></svg>
+              保存参数
+            </button>
+          </span>
+        </div>
+        <nav class="seg" id="groups" aria-label="参数分组">
+          <button data-group="out" aria-pressed="true">输出规则</button>
+          <button data-group="test" aria-pressed="false">测试选项</button>
+          <button data-group="score" aria-pressed="false">评分权重</button>
+          <button data-group="repeat" aria-pressed="false">重复运行</button>
+        </nav>
+        <div class="card">
+          <h3>输出规则</h3>
+          <div class="grid" id="g-out"></div>
+        </div>
+        <div class="card hide">
+          <h3>测试选项</h3>
+          <div class="grid" id="g-test"></div>
+        </div>
+        <div class="card hide">
+          <h3>评分权重</h3>
+          <div class="mute" style="margin-bottom: 10px">
+            五项按权重加权成综合评分，数字越大越看重；填 0 表示不看这一项。没轮到测速的地址按已测地址的中位速度算。
+          </div>
+          <div class="grid" id="g-score"></div>
+        </div>
+        <div class="card hide">
+          <h3>重复运行</h3>
+          <div class="grid" id="g-repeat"></div>
+        </div>
+      </section>
+
+      <section id="t-history" class="hide">
+        <div class="page-h">
+          <h1>历史记录</h1>
+          <span class="sub">按出口网络分别保存测试结果，切换网络后自动识别。</span>
+        </div>
+        <div class="card empty hide" id="no-history">
+          <svg class="icon" aria-hidden="true"><use href="#i-history" /></svg>
+          <h3>还没有测试记录</h3>
+          <p>完成首次测试后，可在这里对比不同网络的结果和变化趋势。</p>
+          <button data-page="result">
+            前往优选测试
+            <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+          </button>
+        </div>
+        <div class="card flush">
+          <div class="scroll">
+            <table id="histtbl">
+              <thead>
+                <tr>
+                  <th>网络</th>
+                  <th>上次测试</th>
+                  <th>方式</th>
+                  <th class="r">达标</th>
+                  <th class="r">已知段</th>
+                  <th>上次全量</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row">
+            <h3 style="margin: 0">走势</h3>
+            <span class="mute" id="trendname"></span>
+          </div>
+          <div id="trend"></div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="dlg" aria-labelledby="dlgtitle">
+      <div id="dlg-error" class="err hide" role="alert"></div>
+      <h3 id="dlgtitle">来源</h3>
+      <div class="grid" style="grid-template-columns: 1fr 1fr">
+        <div class="f">
+          <label for="s-name">名称</label>
+          <input id="s-name" />
+        </div>
+        <div class="f">
+          <label for="s-cat">类别</label>
+          <select id="s-cat">
+            <option value="third">第三方优选</option>
+            <option value="proxy">反代IP</option>
+            <option value="domain">优选域名</option>
+            <option value="official">官方段</option>
+          </select>
+        </div>
+        <div class="f" style="grid-column: 1/3">
+          <label for="s-url">网址</label>
+          <input id="s-url" placeholder="https://…" spellcheck="false" />
+        </div>
+        <div class="f" style="grid-column: 1/3">
+          <label for="s-items">或直接填内容（每行一个 IP / CIDR / 域名）</label>
+          <textarea id="s-items" rows="8" spellcheck="false"></textarea>
+        </div>
+        <div class="f">
+          <label for="s-label">标注（域名来源用）</label>
+          <input id="s-label" placeholder="如 乌克兰官方" />
+        </div>
+        <div class="f">
+          <label for="s-ttl">缓存有效期（小时）</label>
+          <input id="s-ttl" type="number" min="0" step="0.5" />
+        </div>
+        <div class="f chk">
+          <label>
+            <input type="checkbox" id="s-v6" />
+            这是 IPv6 来源
+          </label>
+        </div>
       </div>
-      <div class="scroll tall"><table id="tbl">
-        <thead><tr>
-          <th></th>
-          <th class="s" data-k="address">地址</th><th class="s" data-k="label">标注</th><th class="s" data-k="kind">类型</th>
-          <th class="s" data-k="colo">机房</th>
-          <th class="s r" data-k="latency_ms">延迟</th><th class="s r" data-k="loss" title="TCP 握手失败次数占比，不是 ICMP 丢包率">失败率</th>
-          <th class="s r" data-k="jitter_ms" title="决赛复测里各次握手延迟的波动">抖动</th><th class="s r" data-k="http_ms" title="TCP / TLS 建连到收到完整 HTTP 响应头的耗时">HTTP 耗时</th>
-          <th class="s r" data-k="speed_mbps">速度</th><th class="s r" data-k="score">评分</th>
-          <th class="s r" data-k="streak" title="连续多少次测试都达标">连续达标</th>
-          <th>来源</th><th>备注</th>
-        </tr></thead><tbody></tbody></table></div>
-      <div class="card-f"><div class="stat" id="stats"></div></div>
-    </div>
-  </div>
-</section>
-
-<section id="t-sources" class="hide">
-  <div class="page-h"><h2>来源</h2><span class="sub" id="srcn"></span>
-    <span class="row right"><button id="srcadd" class="pri">添加来源</button><button id="srcreset">恢复内置清单</button></span></div>
-  <div class="card flush">
-    <div class="scroll tall"><table id="srctbl"><thead><tr><th>启用</th><th>名称</th><th>类别</th><th>网址 / 内容</th><th>上次抓取</th><th class="r">数量</th><th></th></tr></thead><tbody></tbody></table></div>
-    <div class="card-f">单个来源抓取失败不影响整体，会用它上次成功的结果。反代 IP 来源只有打开「参数 → 反代 IP」才会用。</div>
-  </div>
-  <div class="card">
-    <h3>手动导入</h3>
-    <div class="mute" style="margin-bottom:8px">每行一个 IP、CIDR 或域名，会和其他来源一起参加测试。</div>
-    <textarea id="manual" rows="5" spellcheck="false" placeholder="104.16.1.2&#10;172.64.0.0/24&#10;example.com"></textarea>
-    <div style="margin-top:10px"><button id="manualsave">保存</button></div>
-  </div>
-</section>
-
-<section id="t-settings" class="hide">
-  <div class="page-h"><h2>参数</h2><span class="sub" id="datadir"></span>
-    <span class="row right"><button id="cfgreset">恢复默认</button><button class="pri" id="cfgsave">保存参数</button></span></div>
-  <div class="card"><h3>输出</h3><div class="grid" id="g-out"></div></div>
-  <div class="card"><h3>测试</h3><div class="grid" id="g-test"></div></div>
-  <div class="card">
-    <h3>评分权重</h3>
-    <div class="mute" style="margin-bottom:10px">五项按权重加权成综合评分，数字越大越看重；填 0 表示不看这一项。没轮到测速的地址按已测地址的中位速度算。</div>
-    <div class="grid" id="g-score"></div>
-  </div>
-  <div class="card"><h3>重复运行</h3><div class="grid" id="g-repeat"></div></div>
-</section>
-
-<section id="t-history" class="hide">
-  <div class="page-h"><h2>历史</h2><span class="sub">每个网络（家宽 / 流量 / 公司）各存各的，换网络会自动识别。</span></div>
-  <div class="card flush">
-    <div class="scroll"><table id="histtbl"><thead><tr><th>网络</th><th>上次测试</th><th>方式</th><th class="r">达标</th><th class="r">已知段</th><th>上次全量</th><th></th></tr></thead><tbody></tbody></table></div>
-  </div>
-  <div class="card">
-    <div class="row"><h3 style="margin:0">走势</h3><span class="mute" id="trendname"></span></div>
-    <div id="trend"></div>
-  </div>
-</section>
-</main>
-</div>
-
-<dialog id="dlg">
-  <h3 id="dlgtitle">来源</h3>
-  <div class="grid" style="grid-template-columns:1fr 1fr">
-    <div class="f"><label>名称</label><input id="s-name"></div>
-    <div class="f"><label>类别</label><select id="s-cat"><option value="third">第三方优选</option><option value="proxy">反代IP</option><option value="domain">优选域名</option><option value="official">官方段</option></select></div>
-    <div class="f" style="grid-column:1/3"><label>网址</label><input id="s-url" placeholder="https://…（返回内容里的 IP / CIDR 会被自动提取）"></div>
-    <div class="f" style="grid-column:1/3"><label>或直接填内容（每行一个 IP / CIDR / 域名）</label><textarea id="s-items" rows="4"></textarea></div>
-    <div class="f"><label>标注（域名来源用）</label><input id="s-label" placeholder="如 乌克兰官方"></div>
-    <div class="f"><label>缓存有效期（小时）</label><input id="s-ttl" type="number" min="0" step="0.5"></div>
-    <div class="f chk"><label><input type="checkbox" id="s-v6">这是 IPv6 来源</label></div>
-  </div>
-  <div class="row" style="margin-top:14px;justify-content:flex-end">
-    <button id="dlgcancel">取消</button><button class="pri" id="dlgok">保存</button>
-  </div>
-</dialog>
-<div id="toast"></div>
-
-<script>
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S=null, sortK='', sortDir=1, pickK='', pickDir=1, srcStatus={}, viewNet=null, editIdx=-1;
-const dirty=new Set();
-const CAT={official:'官方段',third:'第三方优选',proxy:'反代IP',domain:'优选域名'};
-const KIND={official:'官方段',third:'第三方',proxy:'反代',domain:'域名',manual:'手动'};
-const STATE={ok:'成功',cached:'用缓存',stale:'失败，用旧结果',failed:'失败',skipped:'未启用',builtin:'内置'};
-
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)}
-const TOKEN=sessionStorage.getItem('cfpick-token')||new URLSearchParams(location.search).get('token')||'';
-if(TOKEN){ sessionStorage.setItem('cfpick-token',TOKEN); history.replaceState(null,'',location.pathname); }
-async function api(path,body){
-  const h={}; if(body!==undefined)h['content-type']='application/json'; if(TOKEN)h.authorization='Bearer '+TOKEN;
-  const r=await fetch(path,body===undefined?{headers:h}:{method:'POST',headers:h,body:JSON.stringify(body)});
-  const j=await r.json().catch(()=>({error:'服务没有响应'}));
-  if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
-  return j;
-}
-function ago(ts){
-  if(!ts) return '—';
-  const s=Math.max(0,(S?.now||Date.now()/1000)-ts);
-  if(s<90) return '刚刚'; if(s<3600) return Math.round(s/60)+' 分钟前';
-  if(s<86400) return Math.round(s/3600)+' 小时前'; return Math.round(s/86400)+' 天前';
-}
-
-/* ───── 参数表单 ───── */
-const FIELDS={
- 'g-out':[
-  ['total','输出总条数','number'],
-  ['per_region','每个地区最多几条','number','0 表示不限：直接取综合评分最高的'],
-  ['per_seg','同一个 /24 段最多几个 IP','number','0 表示不限'],
-  ['domain_count','给优选域名留几个名额','number','先留出这么多名额给域名（最多占总条数的一半），其余名额按评分取 IP；0 表示不要域名'],
-  ['proxy_count','最多保留几个反代 IP','number','0 表示不要反代'],
-  ['label_style','IP 标注样式','select',null,{cc:'国家/地区代码（HK）',colo:'机房代码（HKG）'}],
-  ['proxy_suffix','反代 IP 标注后缀','text','如 HK-反代'],
-  ['label_metrics','标注带延迟 / 速度','bool','列表每行标注后面附带实测延迟和速度，如 #HK 45ms 12.3MB/s；没测速的只带延迟'],
- ],
- 'g-test':[
-  ['ports','端口','list','逗号分隔。第一个是主端口，其余只对决赛地址再验证。80/8080/8880/2052/2082/2086/2095 按非加密端口测'],
-  ['regions','指定地区','list','如 HK,JP,SJC；留空不限'],
-  ['max_latency_ms','延迟上限（毫秒）','number'],
-  ['min_latency_ms','延迟下限（毫秒）','number','低于它的当作被代理劫持的假延迟丢弃；0 表示不限'],
-  ['max_loss','连接失败率上限（0~1）','number',null,null,0.05],
-  ['min_speed_mbps','速度下限（MB/s）','number','0 表示不限',null,0.5],
-  ['speed_count','测速数量（前 N 名）','number'],
-  ['speed_secs','单个地址测速时长（秒）','number',null,null,0.5],
-  ['concurrency','并发数','number'],
-  ['confirm_rounds','决赛复测轮数','number','每一轮都达标才进最终列表'],
-  ['https_rounds','HTTPS 复测次数','number','决赛地址各再请求几次，任何一次失败就不入选；0 关闭'],
-  ['all_ports','每个端口都测、取最优','bool','关闭时每个决赛地址只轮流分到一个额外端口'],
-  ['speed_url','测速地址','text'],
-  ['speed_urls_extra','备用测速地址','urls','逗号或空格分隔。主地址被限流或不可用时自动改用'],
-  ['dig_segs','好段深挖','number','把延迟最低的 N 个 /24 段整段扫一遍，多挖些 IP；0 关闭'],
-  ['bind','强制直连','text','填本机物理网卡的 IP（Linux 也可填网卡名如 eth0），探测绕开 TUN 代理；留空不绑定'],
-  ['fetch_proxy','抓取来源用的代理','text','如 http://127.0.0.1:7890；留空直连。只影响抓来源，不影响测试'],
-  ['ipv6','IPv6','bool','打开后才测 IPv6 候选'],
-  ['proxy','反代 IP','bool','通过验证才进结果，标注里会注明'],
- ],
- 'g-score':[
-  ['w_speed','速度','number',null,null,1],
-  ['w_latency','延迟','number',null,null,1],
-  ['w_loss','连接失败率','number',null,null,1],
-  ['w_jitter','抖动','number',null,null,1],
-  ['w_http','HTTP 响应头耗时','number',null,null,1],
- ],
- 'g-repeat':[
-  ['quick_top','复测上次优胜者的数量','number'],
-  ['rescan_parts','后台补扫','number','每次复测顺带重扫全量的 1/N'],
-  ['dead_recheck_days','不可用段隔几天复查','number'],
- ]};
-function buildForm(){
-  for(const [gid,fs] of Object.entries(FIELDS)){
-    $('#'+gid).innerHTML=fs.map(([k,label,type,hint,opts,step])=>{
-      const id='c-'+k, small=hint?`<small>${esc(hint)}</small>`:'';
-      if(type==='bool') return `<div class="f chk"><label><input type="checkbox" id="${id}">${esc(label)}</label>${small}</div>`;
-      if(type==='select') return `<div class="f"><label for="${id}">${esc(label)}</label><select id="${id}">${Object.entries(opts).map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')}</select>${small}</div>`;
-      return `<div class="f"><label for="${id}">${esc(label)}</label><input id="${id}" ${type==='number'?`type="number" min="0" step="${step||1}"`:'spellcheck="false"'}>${small}</div>`;
-    }).join('');
-  }
-}
-function fillForm(c){
-  // 用户改过、还没保存的字段，刷新时不要冲掉
-  for(const fs of Object.values(FIELDS)) for(const [k,,type] of fs){
-    const el=$('#c-'+k); if(dirty.has('c-'+k)) continue;
-    if(type==='bool') el.checked=!!c[k]; else if(type==='list') el.value=(c[k]||[]).join(','); else if(type==='urls') el.value=(c[k]||[]).join(', '); else el.value=c[k];
-  }
-  if(!dirty.has('domain')) $('#domain').value=c.domain||'';
-  if(!dirty.has('manual')) $('#manual').value=(c.manual||[]).join('\n');
-}
-for(const ev of ['input','change']) document.addEventListener(ev,e=>{
-  const id=e.target&&e.target.id;
-  if(id&&(id.startsWith('c-')||id==='domain'||id==='manual')) dirty.add(id);
-});
-function readForm(){
-  const c={...S.config};
-  for(const fs of Object.values(FIELDS)) for(const [k,,type] of fs){
-    const el=$('#c-'+k);
-    if(type==='bool') c[k]=el.checked;
-    else if(k==='max_loss'&&!(el.value!==''&&Number(el.value)>=0&&Number(el.value)<=1)) throw new Error('连接失败率上限要填 0 到 1 之间的数，如 0.25');
-    else if(k==='ports'&&!el.value.trim()) throw new Error('至少要填一个端口');
-    else if(type==='number'){const v=Number(el.value); if(el.value===''||isNaN(v)||v<0) throw new Error('「'+el.closest('.f').querySelector('label').textContent+'」要填不小于 0 的数字'); c[k]=v;}
-    else if(type==='urls') c[k]=el.value.split(/[,，\s]+/).filter(Boolean);
-    else if(type==='list'){const a=el.value.split(/[,，\s]+/).filter(Boolean); c[k]=k==='ports'?a.map(Number):a.map(x=>x.toUpperCase()); if(k==='ports'&&c[k].some(p=>!(p>0&&p<65536))) throw new Error('端口格式不对');}
-    else c[k]=el.value.trim();
-  }
-  if(!(c.w_speed+c.w_latency+c.w_loss+c.w_jitter+c.w_http>0)) throw new Error('评分权重不能全是 0');
-  c.domain=$('#domain').value.trim();
-  c.manual=$('#manual').value.split('\n').map(x=>x.trim()).filter(Boolean);
-  return c;
-}
-async function saveConfig(quiet){
-  const c=readForm(); await api('/api/config',c); dirty.clear(); await load(); if(!quiet) toast('已保存');
-}
-
-/* ───── 渲染 ───── */
-async function load(){
-  S=await api('/api/state'+(viewNet?'?network='+encodeURIComponent(viewNet):''));
-  fillForm(S.config);
-  $('#datadir').textContent='数据目录：'+S.data_dir;
-  if(S.result){ for(const s of S.result.sources) if(!srcStatus[s.name]) srcStatus[s.name]=s; }
-  renderResult(); renderSources(); renderHistory(); setRunning(S.running);
-}
-function renderAlerts(extra){
-  const w=[...(S.result?.warnings||[])];
-  $('#alerts').innerHTML=(extra?`<div class="err">${esc(extra)}</div>`:'')+w.map(x=>`<div class="warn">⚠ ${esc(x)}</div>`).join('');
-}
-function renderResult(){
-  const r=S.result;
-  $('#noresult').classList.toggle('hide',!!r); $('#hasresult').classList.toggle('hide',!r);
-  renderAlerts();
-  if(!r){$('#netinfo').textContent='';return}
-  const n=r.network;
-  $('#netinfo').textContent=`当前结果的网络：${n.name}${n.ip?' · 出口 '+n.ip:''}${n.location?' · '+n.location:''}`;
-  renderPicked();
-  $('#resmeta').textContent=`${ago(r.started)} · ${r.mode==='full'?'全量扫描':'日常复测'} · 验证域名 ${r.verify_host}`;
-  const q=(viewNet?'&network='+encodeURIComponent(viewNet):'')+(TOKEN?'&token='+TOKEN:'');
-  $('#dltxt').href='/api/export?format=txt'+q; $('#dlcsv').href='/api/export?format=csv&all=1'+q;
-  const st=r.stats;
-  $('#stats').innerHTML=`<span>候选 <b>${st.candidates}</b></span><span>TCP 通 <b>${st.tcp_ok}</b></span><span>真正可用 <b>${st.verified}</b></span><span>进决赛 <b>${st.finalists}</b></span><span>已测速 <b>${st.speed_tested}</b></span><span>官方段 <b>${st.segs_scanned}</b>/${st.segs_total}（跳过已知不可用 ${st.segs_skipped_dead}）</span>`;
-  const ccs=[...new Set(r.rows.map(x=>x.cc).filter(Boolean))].sort(), cur=$('#fcc').value;
-  $('#fcc').innerHTML='<option value="">全部地区</option>'+ccs.map(c=>`<option>${esc(c)}</option>`).join(''); $('#fcc').value=ccs.includes(cur)?cur:'';
-  const reg=new Set(S.config.regions||[]);
-  $('#colocard').classList.toggle('hide',!(r.colos||[]).length);
-  $('#colos').innerHTML=(r.colos||[]).map(c=>`<button class="sm ${reg.has(c.colo)?'pri':''}" data-colo="${esc(c.colo)}" title="${esc(c.cc)}">${esc(c.colo)} <span style="opacity:.7">${esc(c.cc)}</span> ×${c.count} · ${c.best_ms.toFixed(0)} ms</button>`).join('');
-  $('#regnow').textContent=reg.size?'当前指定地区：'+[...reg].join(', ')+(([...reg].some(x=>!(r.colos||[]).some(c=>c.colo===x)))?'（其中国家/地区代码请到「参数 → 指定地区」里改）':''):'';
-  renderRows();
-}
-const latCls=v=>v<100?'ok':v<200?'mid':'bad';
-const addrOf=x=>(x.kind!=='domain'&&x.ip.includes(':')?'['+x.address+']':x.address)+':'+x.port;
-function renderPicked(){
-  const r=S.result, c=S.config, all=S.list?S.list.split('\n'):[];
-  const by=new Map(r.rows.map(x=>[x.address+'|'+x.port,x]));
-  let rows=S.picked.map(k=>by.get(k)), lines=all;
-  if(pickK){
-    // 表格、文本和复制的顺序一起变；没有数值的排最后。
-    const o=rows.map((_,i)=>i).filter(i=>rows[i]).sort((a,b)=>{
-      const x=rows[a][pickK], y=rows[b][pickK];
-      return x==null?(y==null?0:1):y==null?-1:(x-y)*pickDir;
-    });
-    lines=o.map(i=>all[i]).filter(Boolean); rows=o.map(i=>rows[i]);
-  } else rows=rows.filter(Boolean);
-  const sp=rows.map(x=>x.speed_mbps).filter(v=>v!=null), maxSp=Math.max(1,...sp);
-  const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
-  const lat=rows.map(x=>x.latency_ms), st=r.stats;
-  const kpi=(t,v,u,e)=>`<div class="kpi"><span>${t}</span><b>${v}<small>${u||''}</small></b><em>${e||'&nbsp;'}</em></div>`;
-  $('#kpis').innerHTML=
-    kpi('入选条数',rows.length,'/ '+c.total,`域名 ${rows.filter(x=>x.kind==='domain').length} · 反代 ${rows.filter(x=>x.proxy).length}`)+
-    kpi('平均延迟',lat.length?avg(lat).toFixed(0):'—','ms',lat.length?`最低 ${Math.min(...lat).toFixed(0)} ms`:'')+
-    kpi('平均速度',sp.length?avg(sp).toFixed(1):'—','MB/s',sp.length?`最高 ${Math.max(...sp).toFixed(1)} · 已测 ${sp.length} 条`:'还没有测速')+
-    kpi('达标地址',r.rows.filter(x=>x.stable).length,'个',`决赛 ${st.finalists} · 真正可用 ${st.verified}`)+
-    kpi('本次用时',Math.round(r.secs),'秒',`候选 ${st.candidates}`);
-  $('#listn').textContent=`${rows.length} 条`;
-  $('#copy').textContent=`一键复制 ${rows.length} 条`;
-  $('#metrics').checked=!!c.label_metrics;
-  $('#list').value=lines.join('\n');
-  $('#pick tbody').innerHTML=rows.map((x,i)=>{
-    const s=x.speed_mbps!=null?`<span class="spd">${x.speed_mbps.toFixed(1)} MB/s<i><u style="width:${Math.min(100,x.speed_mbps/maxSp*100)}%"></u></i></span>`:`<span class="mute"${x.speed_err?` title="${esc(x.speed_err)}"`:''}>${x.speed_err?'失败':'未测'}</span>`;
-    return `<tr><td class="r mute">${i+1}</td>
-      <td class="mono addr" data-cp="${i}" title="点击复制这一条">${esc(addrOf(x))}</td>
-      <td>${esc(x.label)}</td>
-      <td><span class="chip ${x.proxy?'px':''}">${esc(x.proxy?'反代':KIND[x.kind]||x.kind)}</span></td>
-      <td>${esc(x.colo)} <span class="mute">${esc(x.cc)}</span></td>
-      <td class="r"><span class="chip lat ${latCls(x.latency_ms)}">${x.latency_ms.toFixed(0)} ms</span></td>
-      <td class="r mute">${(x.jitter_ms||0).toFixed(1)} ms</td>
-      <td class="r">${s}</td>
-      <td class="r">${x.score.toFixed(0)}</td>
-      <td class="r"><button class="sm ghost" data-cp="${i}">复制</button></td></tr>`;
-  }).join('')||'<tr><td colspan="10" class="mute">没有入选的地址</td></tr>';
-  renderPicked.lines=lines;
-  const short=rows.length<c.total?`目标 ${c.total} 条，只有 ${rows.length} 条达标入选：可在「参数」里放宽延迟上限、同段 / 地区上限，或用「全量扫描」重测。`:'';
-  $('#listhint').textContent=short+`复制后粘贴到 edgetunnel 后台的优选列表即可。先给优选域名留 ${c.domain_count} 个名额，其余按综合评分取最优的 IP；测速只测前 ${c.speed_count} 名。条数等在「参数」里改，改完立即生效，不用重测。`;
-}
-async function copyText(t){
-  try{await navigator.clipboard.writeText(t)}catch(_){ const a=document.createElement('textarea'); a.value=t; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); }
-}
-function renderRows(){
-  const r=S.result; if(!r) return;
-  const q=$('#q').value.trim().toLowerCase(), fk=$('#fkind').value, fc=$('#fcc').value, fs=$('#fstable').checked;
-  const picked=new Set(S.picked);
-  let rows=r.rows.filter(x=>{
-    if(fs&&!x.stable) return false;
-    if(fc&&x.cc!==fc) return false;
-    if(fk==='domain'&&x.kind!=='domain') return false;
-    if(fk==='proxy'&&!x.proxy) return false;
-    if(fk==='ip'&&(x.kind==='domain'||x.proxy)) return false;
-    if(q&&!(x.address+' '+x.label+' '+x.cc+' '+x.colo+' '+x.sources.join(' ')).toLowerCase().includes(q)) return false;
-    return true;
-  });
-  if(sortK) rows=[...rows].sort((a,b)=>{
-    let x=a[sortK],y=b[sortK];
-    if(x==null&&y==null) return 0; if(x==null) return 1; if(y==null) return -1;
-    return (typeof x==='string'?x.localeCompare(y):x-y)*sortDir;
-  });
-  $('#rown').textContent=`${rows.length} 行`;
-  const addrCell=x=>esc(addrOf(x));
-  $('#tbl tbody').innerHTML=rows.map(x=>{
-    const key=x.address+'|'+x.port;
-    const speedInfo=(x.speed_source||'旧记录未保存测速地址')+(x.speed_at?'；记录时间 '+new Date(x.speed_at*1000).toLocaleString():'')+(x.speed_bytes?'；有效样本 '+(x.speed_bytes/1048576).toFixed(2)+' MiB / '+x.speed_secs.toFixed(2)+' 秒；结束方式 '+(x.speed_end||'未知'):'');
-    const sp=x.speed_mbps!=null?`<span title="${esc(speedInfo)}">${x.speed_mbps.toFixed(1)} MB/s</span>`:(x.speed_err?`<span class="mute" title="${esc(x.speed_err)}">失败</span>`:'<span class="mute">未测</span>');
-    const dom=x.kind==='domain'?`<span class="mute" title="要求所有纳入检测的解析端点都通过 HTTP 验证；延迟为端点均值，测速使用延迟最佳的代表端点"> 端点 ${x.resolved_ok}/${x.resolved} 可用</span>`:'';
-    return `<tr class="${x.stable?'':'off'}">
-      <td>${picked.has(key)?'<span class="chip ok" title="在优选列表里">✓ 入选</span>':''}</td>
-      <td class="mono">${addrCell(x)}${dom}</td>
-      <td>${esc(x.label)}</td>
-      <td><span class="chip ${x.proxy?'px':''}">${esc(x.proxy?'反代':KIND[x.kind]||x.kind)}</span></td>
-      <td>${esc(x.colo)} <span class="mute">${esc(x.cc)}</span></td>
-      <td class="r"><span class="chip lat ${latCls(x.latency_ms)}">${x.latency_ms.toFixed(0)} ms</span></td>
-      <td class="r">${x.extra?'':(x.loss*100).toFixed(0)+'%'}</td>
-      <td class="r">${x.extra?'':(x.jitter_ms||0).toFixed(1)+' ms'}</td>
-      <td class="r">${x.http_ms!=null?x.http_ms.toFixed(0)+' ms':''}</td>
-      <td class="r">${sp}</td>
-      <td class="r">${x.extra?'':x.score.toFixed(0)}</td>
-      <td class="r">${x.streak} 次</td>
-      <td class="wrapc mute">${esc(x.sources.join('、'))}</td>
-      <td class="mute">${esc(x.note||(x.unstable_seg?'所在段不稳定':''))}</td></tr>`;
-  }).join('')||'<tr><td colspan="14" class="mute">没有符合条件的行</td></tr>';
-}
-function renderSources(){
-  const list=S.sources;
-  $('#srcn').textContent=`共 ${list.length} 个，启用 ${list.filter(s=>s.enabled).length} 个`;
-  $('#srctbl tbody').innerHTML=list.map((s,i)=>{
-    const st=srcStatus[s.name];
-    const cls=!st?'':(st.state==='failed'||st.state==='stale')?'bad':(st.state==='skipped'?'':'ok');
-    const stat=st?`<span class="chip ${cls}" title="${esc(st.error||'')}">${esc(STATE[st.state]||st.state)}</span> <span class="mute">${st.fetched_at?ago(st.fetched_at):''}</span>`:'<span class="mute">—</span>';
-    const what=s.url?esc(s.url):`<span class="mute">内置 ${(s.items||[]).length} 项：</span>${esc((s.items||[]).slice(0,3).join('、'))}${(s.items||[]).length>3?'…':''}`;
-    return `<tr class="${s.enabled?'':'off'}"><td><input type="checkbox" data-en="${i}" ${s.enabled?'checked':''}></td>
-      <td>${esc(s.name)}${s.ipv6?' <span class="chip">IPv6</span>':''}</td><td><span class="chip ${s.category==='proxy'?'px':''}">${CAT[s.category]}</span></td>
-      <td class="wrapc mono" style="font-size:12px">${what}</td><td>${stat}</td><td class="r">${st?st.count:''}</td>
-      <td><button class="sm" data-ed="${i}">编辑</button> <button class="sm danger" data-del="${i}">删除</button></td></tr>`;
-  }).join('');
-}
-function renderHistory(){
-  $('#histtbl tbody').innerHTML=S.networks.map(n=>`<tr><td>${esc(n.name)} <span class="mute">${esc(n.id)}</span></td><td>${ago(n.last_run)}</td>
-    <td>${n.mode==='full'?'全量扫描':n.mode==='quick'?'日常复测':'—'}</td><td class="r">${n.stable}</td><td class="r">${n.segs}</td><td>${ago(n.last_full)}</td>
-    <td><button class="sm" data-net="${esc(n.id)}">查看结果</button> <button class="sm" data-trend="${esc(n.id)}">走势</button></td></tr>`).join('')||'<tr><td colspan="7" class="mute">还没有历史</td></tr>';
-  renderTrend();
-}
-let trendNet=null;
-function chart(pts,series,unit){
-  const W=640,H=150,L=44,R=10,T=10,B=22;
-  const vals=series.flatMap(s=>pts.map(p=>p[s.k]).filter(v=>v!=null));
-  if(!vals.length) return '<div class="mute">还没有数据</div>';
-  const max=Math.max(...vals)*1.1||1, n=pts.length;
-  const x=i=>L+(n>1?i/(n-1):0.5)*(W-L-R), y=v=>T+(1-v/max)*(H-T-B);
-  const grid=[0,0.5,1].map(f=>`<line x1="${L}" x2="${W-R}" y1="${y(max*f)}" y2="${y(max*f)}" stroke="currentColor" opacity=".15"/><text x="${L-6}" y="${y(max*f)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${(max*f).toFixed(max<10?1:0)}</text>`).join('');
-  const d=new Date(pts[0].t*1000), e=new Date(pts[n-1].t*1000), fmt=t=>`${t.getMonth()+1}/${t.getDate()} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
-  const lines=series.map(s=>{
-    const p=pts.map((q,i)=>q[s.k]==null?null:[x(i),y(q[s.k])]).filter(Boolean);
-    return `<polyline fill="none" stroke="${s.c}" stroke-width="2" points="${p.map(a=>a.join(',')).join(' ')}"/>`+p.map(a=>`<circle cx="${a[0]}" cy="${a[1]}" r="2.5" fill="${s.c}"/>`).join('');
-  }).join('');
-  const legend=series.map(s=>`<span style="color:${s.c}">■</span> ${esc(s.name)}`).join('　');
-  return `<div class="mute" style="margin:6px 0 2px">${legend}（${unit}）</div><svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;display:block">${grid}${lines}<text x="${L}" y="${H-5}" font-size="11" fill="currentColor" opacity=".7">${fmt(d)}</text><text x="${W-R}" y="${H-5}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${fmt(e)}</text></svg>`;
-}
-function renderTrend(){
-  const n=S.networks.find(x=>x.id===trendNet)||S.networks.find(x=>x.id===S.result?.network?.id)||S.networks[0];
-  if(!n){ $('#trend').innerHTML='<div class="mute">还没有历史</div>'; return }
-  const pts=n.runs||[];
-  $('#trendname').textContent=`${n.name} · 最近 ${pts.length} 次`;
-  $('#trend').innerHTML=pts.length?chart(pts,[{k:'avg_ms',name:'入选地址平均延迟',c:'#3b82f6'},{k:'best_ms',name:'最低延迟',c:'#10b981'}],'毫秒')+chart(pts,[{k:'avg_speed',name:'入选地址平均速度',c:'#f59e0b'}],'MB/s')+chart(pts,[{k:'stable',name:'达标数量',c:'#8b5cf6'}],'个'):'<div class="mute">这个网络还没有走势数据，再测一次就有了。</div>';
-}
-
-/* ───── 运行与进度 ───── */
-const stages={};
-function resetProgress(){for(const k in stages) delete stages[k]; $('#stages').innerHTML=''; $('#log').innerHTML=''}
-function onEvent(e){
-  if(e.type==='started'){ $('#progress').classList.remove('hide'); }
-  else if(e.type==='stage'){
-    if(!e.total) return;
-    let el=stages[e.id+e.name];
-    if(!el){ el=document.createElement('div'); el.className='stage'; el.innerHTML='<span></span><div class="bar"><i></i></div><span class="num"></span>'; $('#stages').appendChild(el); stages[e.id+e.name]=el; }
-    el.children[0].textContent=e.name;
-    el.children[1].classList.toggle('done',e.finished);
-    el.children[1].firstChild.style.width=(e.total?e.done/e.total*100:100)+'%';
-    el.children[2].textContent=`${e.done}/${e.total}，通过 ${e.passed}`;
-  }
-  else if(e.type==='log'){ const d=document.createElement('div'); if(e.level==='warn') d.className='w'; d.textContent=(e.level==='warn'?'⚠ ':'')+e.msg; const L=$('#log'); L.appendChild(d); L.scrollTop=L.scrollHeight; }
-  else if(e.type==='source'){ srcStatus[e.name]=e; if(!$('#t-sources').classList.contains('hide')) renderSources(); }
-  else if(e.type==='network'){ $('#netinfo').textContent=`当前网络：${e.name}${e.ip?' · 出口 '+e.ip:''}`; }
-  else if(e.type==='finished'){
-    setRunning(false); viewNet=null;
-    load().then(()=>{ if(!e.ok) renderAlerts(e.error==='已取消'?'已取消，下面是之前的结果。':'测试失败：'+e.error); else toast('测试完成'); });
-  }
-}
-let RUNNING=false;
-function setRunning(on){
-  RUNNING=on;
-  $('#go').disabled=on; $('#go').textContent=on?'测试中…':'开始测试'; $('#stop').classList.toggle('hide',!on);
-  if(on) $('#progress').classList.remove('hide');
-}
-function connect(){
-  const es=new EventSource('/api/events'+(TOKEN?'?token='+TOKEN:''));
-  es.onmessage=m=>{try{onEvent(JSON.parse(m.data))}catch(_){}};
-}
-$('#go').onclick=async()=>{
-  try{
-    await saveConfig(true);
-    resetProgress(); srcStatus={};
-    await api('/api/run',{mode:$('#mode').value});
-    setRunning(true);
-  }catch(e){renderAlerts(e.message)}
-};
-$('#stop').onclick=()=>api('/api/cancel',{}).catch(()=>{});
-
-/* ───── 交互 ───── */
-$('#tabs').onclick=e=>{const btn=e.target.closest('button'), t=btn&&btn.dataset.t; if(!t) return;
-  $$('#tabs button').forEach(b=>b.classList.toggle('on',b===btn));
-  for(const k of ['result','sources','settings','history']) $('#t-'+k).classList.toggle('hide',k!==t);
-  if(t==='sources') renderSources();
-};
-$('#copy').onclick=async()=>{
-  const t=$('#list').value; if(!t) return toast('列表是空的');
-  await copyText(t);
-  toast('已复制 '+t.split('\n').length+' 条');
-};
-$('#pick').onclick=async e=>{const b=e.target.closest('[data-cp]'); if(!b) return; const t=(renderPicked.lines||[])[+b.dataset.cp]; if(!t) return; await copyText(t); toast('已复制：'+t)};
-$('#pick thead').onclick=e=>{const k=e.target.dataset.k; if(!k) return; if(pickK===k) pickDir=-pickDir; else {pickK=k; pickDir=(k==='speed_mbps'||k==='score')?-1:1} renderPicked()};
-$('#view').onclick=e=>{const v=e.target.dataset.v; if(!v) return; $$('#view button').forEach(b=>b.classList.toggle('on',b===e.target)); $('#pickwrap').classList.toggle('hide',v!=='table'); $('#textwrap').classList.toggle('hide',v!=='text')};
-$('#metrics').onchange=async e=>{ try{ await api('/api/config',{...S.config,label_metrics:e.target.checked}); await load(); toast(e.target.checked?'标注已带上延迟和速度':'标注已恢复为纯地区') }catch(err){toast(err.message)} };
-function themeLabel(){ const d=document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'); $('#theme').textContent=d==='dark'?'浅色模式':'深色模式'; return d }
-$('#theme').onclick=()=>{ const n=themeLabel()==='dark'?'light':'dark'; document.documentElement.dataset.theme=n; localStorage.setItem('cfpick-theme',n); themeLabel() };
-themeLabel();
-for(const id of ['q','fkind','fcc','fstable']) $('#'+id).oninput=renderRows;
-$('#tbl thead').onclick=e=>{const k=e.target.dataset.k; if(!k) return; if(sortK===k) sortDir=-sortDir; else {sortK=k; sortDir=(k==='speed_mbps'||k==='score'||k==='streak')?-1:1} renderRows()};
-$('#cfgsave').onclick=()=>saveConfig().catch(e=>toast(e.message));
-$('#manualsave').onclick=()=>saveConfig().catch(e=>toast(e.message));
-$('#cfgreset').onclick=async()=>{ if(!confirm('把本页所有参数恢复为默认值？（域名、手动导入不受影响）')) return; await api('/api/config/reset',{}); dirty.clear(); await load(); toast('已恢复默认') };
-$('#domain').onchange=()=>saveConfig(true).catch(e=>toast(e.message));
-$('#colos').onclick=async e=>{const b=e.target.closest('[data-colo]'); if(!b) return; const c=b.dataset.colo, a=new Set(S.config.regions||[]); if(a.has(c)) a.delete(c); else a.add(c); try{ await api('/api/config',{...S.config,regions:[...a]}); await load(); toast(a.size?'指定地区：'+[...a].join(',')+'（下次测试生效）':'已取消指定地区') }catch(err){toast(err.message)} };
-$('#histtbl').onclick=async e=>{ if(e.target.dataset.trend){ trendNet=e.target.dataset.trend; renderTrend(); return } const id=e.target.dataset.net; if(!id) return; viewNet=id; await load(); $('#tabs button[data-t=result]').click()};
-
-async function saveSources(list){ try{ await api('/api/sources',list); await load(); return true }catch(e){ toast(e.message); return false } }
-$('#srctbl').onclick=async e=>{
-  const d=e.target.dataset, list=S.sources.map(s=>({...s}));
-  if(d.en!==undefined){ list[d.en].enabled=e.target.checked; await saveSources(list); }
-  else if(d.del!==undefined){ if(confirm('删除来源「'+list[d.del].name+'」？')){ list.splice(d.del,1); await saveSources(list); } }
-  else if(d.ed!==undefined) openDlg(+d.ed);
-};
-function openDlg(i){
-  editIdx=i; const s=i>=0?S.sources[i]:{name:'',category:'third',url:'',items:[],label:'',ttl_hours:6,ipv6:false};
-  $('#dlgtitle').textContent=i>=0?'编辑来源':'添加来源';
-  $('#s-name').value=s.name; $('#s-cat').value=s.category; $('#s-url').value=s.url||''; $('#s-items').value=(s.items||[]).join('\n');
-  $('#s-label').value=s.label||''; $('#s-ttl').value=s.ttl_hours??6; $('#s-v6').checked=!!s.ipv6;
-  $('#dlg').showModal();
-}
-$('#srcadd').onclick=()=>openDlg(-1);
-$('#dlgcancel').onclick=()=>$('#dlg').close();
-$('#dlgok').onclick=async()=>{
-  const old=editIdx>=0?S.sources[editIdx]:{enabled:true};
-  const s={...old,name:$('#s-name').value.trim(),category:$('#s-cat').value,url:$('#s-url').value.trim(),
-    items:$('#s-items').value.split('\n').map(x=>x.trim()).filter(Boolean),label:$('#s-label').value.trim(),
-    ttl_hours:Number($('#s-ttl').value)||0,ipv6:$('#s-v6').checked};
-  const list=S.sources.map(x=>({...x})); if(editIdx>=0) list[editIdx]=s; else list.push(s);
-  if(await saveSources(list)) $('#dlg').close();
-};
-$('#srcreset').onclick=async()=>{ if(!confirm('恢复为内置来源清单？你添加和修改的来源会丢失。')) return; await api('/api/sources/reset',{}); await load(); toast('已恢复') };
-
-$('#upd').onclick=async()=>{
-  if(RUNNING){ toast('正在测试，等测试结束后再更新'); return }
-  const b=$('#upd'); b.disabled=true; b.textContent='检查中…';
-  try{
-    const c=await api('/api/update');
-    if(!c.available){ toast('已经是最新版本（'+c.current+'）'); return }
-    if(!c.supported){ alert(`有新版本 ${c.latest}，但只发布 Windows x64 的预编译版本，这个系统请用 git pull && cargo build --release 更新。`); return }
-    if(!confirm(`有新版本 ${c.latest}（当前 ${c.current}${c.dev?'，本地编译':''}）。现在下载并更新？`)) return;
-    b.textContent='下载中…';
-    const r=await api('/api/update',{});
-    alert(`已更新到 ${r.version}。请关闭 cfpick 再重新打开，新版本才会生效。`);
-  }catch(e){ alert('更新失败：'+e.message) }
-  finally{ b.disabled=false; b.textContent='检查更新' }
-};
-
-buildForm();
-load().then(()=>{ $('#ver').textContent='v'+S.version; if(S.running) (S.backlog||[]).forEach(onEvent); connect(); }).catch(e=>{$('#alerts').innerHTML=`<div class="err">${esc(e.message)}</div>`});
-</script>
-</body>
+      <div class="row dialog-actions">
+        <button id="src-delete" class="danger">删除来源</button>
+        <button id="dlgcancel">取消</button>
+        <button class="pri" id="dlgok">保存</button>
+      </div>
+    </dialog>
+    <div id="toast" role="status"></div>
+  </body>
 </html>

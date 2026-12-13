@@ -25,6 +25,8 @@ use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
 
 const INDEX: &str = include_str!("../assets/index.html");
+const STYLE: &str = include_str!("../assets/style.css");
+const SCRIPT: &str = include_str!("../assets/app.js");
 
 /// 历史文件的签名（路径、修改时间、大小）和对应读出的历史。
 type NetsCache = (Vec<(PathBuf, Option<SystemTime>, u64)>, Vec<NetState>);
@@ -129,6 +131,28 @@ pub async fn serve(dir: DataDir, listen: Option<String>, open: bool) -> Result<(
     });
     let router = Router::new()
         .route("/", get(|| async { Html(INDEX) }))
+        .route(
+            "/style.css",
+            get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], STYLE) }),
+        )
+        .route(
+            "/app.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    SCRIPT,
+                )
+            }),
+        )
+        .route(
+            "/map.json",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/json")],
+                    include_str!("../assets/map.json"),
+                )
+            }),
+        )
         .route("/api/state", get(state))
         .route("/api/config", post(save_config))
         .route("/api/config/reset", post(reset_config))

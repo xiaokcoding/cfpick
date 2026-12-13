@@ -3,14 +3,35 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_SOURCES: &str = include_str!("../assets/sources.default.toml");
-pub const SCHEMA: u32 = 6;
+pub const SCHEMA: u32 = 8;
 pub const FALLBACK_DOMAIN: &str = "speed.cloudflare.com";
+
+/// Cloudflare 默认代理的 HTTPS 和 HTTP 端口，首项用于初筛。
+/// https://developers.cloudflare.com/fundamentals/reference/network-ports/
+fn default_ports() -> Vec<u16> {
+    let mut ports = vec![443, 2053, 2083, 2087, 2096, 8443];
+    ports.extend(crate::probe::PLAIN_PORTS);
+    ports
+}
+
+fn read_quota<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i32, D::Error> {
+    let n = i32::deserialize(d)?;
+    if n < -1 {
+        return Err(serde::de::Error::custom("输出配额应为 -1 或非负整数"));
+    }
+    Ok(n)
+}
+
+/// -1 不设单项上限，最终仍受输出总条数约束。
+pub(crate) fn limit(n: i32) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
+}
 
 /// 所有可调参数，都有默认值，不调也能用。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Config {
-    /// 你的 edgetunnel 自定义域名，用它验证「真正能当节点用」。
+    /// 用于验证地址是否可用的自定义域名。
     pub domain: String,
     /// 测试端口。第一个是主端口，其余端口只对进入决赛的地址再验证。
     pub ports: Vec<u16>,
@@ -38,10 +59,12 @@ pub struct Config {
     pub speed_secs: f64,
     /// 输出总条数。
     pub total: usize,
-    /// 每个地区保留几条，0 表示不限。
-    pub per_region: usize,
-    /// 同一个 /24 段最多保留几个 IP，0 表示不限。
-    pub per_seg: usize,
+    /// 每个地区最多保留几个 IP，-1 不限。
+    #[serde(deserialize_with = "read_quota")]
+    pub per_region: i32,
+    /// 同一个 /24 段最多保留几个 IP，-1 不限。
+    #[serde(deserialize_with = "read_quota")]
+    pub per_seg: i32,
     /// 好段深挖：把延迟最低的 N 个 /24 段整段扫一遍，0 表示关闭。
     pub dig_segs: usize,
     /// 评分权重：速度、延迟、丢包、抖动、响应头延迟。
@@ -52,10 +75,12 @@ pub struct Config {
     pub w_http: f64,
     /// 强制直连：探测连接绑定到这个本机 IP 或网卡名（网卡名仅 Linux），绕开 TUN 代理；留空不绑定。
     pub bind: String,
-    /// 输出里最多保留几个优选域名。
-    pub domain_count: usize,
-    /// 输出里最多保留几个反代 IP。
-    pub proxy_count: usize,
+    /// 优选域名名额，-1 按评分自由入选。
+    #[serde(deserialize_with = "read_quota")]
+    pub domain_count: i32,
+    /// 反代 IP 名额，-1 按评分自由入选。
+    #[serde(deserialize_with = "read_quota")]
+    pub proxy_count: i32,
     /// IPv6 开关。
     pub ipv6: bool,
     /// 反代 IP 开关（通过验证才进结果，标注里注明）。
@@ -90,8 +115,8 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             domain: String::new(),
-            ports: vec![443],
-            all_ports: false,
+            ports: default_ports(),
+            all_ports: true,
             concurrency: 200,
             max_latency_ms: 500.0,
             min_latency_ms: 0.0,
@@ -106,8 +131,8 @@ impl Default for Config {
             ],
             speed_secs: 4.0,
             total: 100,
-            per_region: 0,
-            per_seg: 2,
+            per_region: -1,
+            per_seg: -1,
             dig_segs: 0,
             w_speed: 45.0,
             w_latency: 25.0,
@@ -115,8 +140,8 @@ impl Default for Config {
             w_jitter: 5.0,
             w_http: 10.0,
             bind: String::new(),
-            domain_count: 20,
-            proxy_count: 10,
+            domain_count: -1,
+            proxy_count: -1,
             ipv6: false,
             proxy: true,
             label_style: "cc".into(),
@@ -136,12 +161,16 @@ impl Default for Config {
 }
 
 impl Config {
+    pub(crate) fn domain_slots(&self) -> usize {
+        limit(self.domain_count).min(self.total)
+    }
+
     pub fn sanitize(&mut self) {
         self.domain = clean_host(&self.domain);
         self.ports.retain(|p| *p != 0);
         self.ports.dedup();
         if self.ports.is_empty() {
-            self.ports = vec![443];
+            self.ports = default_ports();
         }
         self.concurrency = self.concurrency.clamp(1, 2000);
         self.max_loss = self.max_loss.clamp(0.0, 1.0);
@@ -361,7 +390,7 @@ impl DataDir {
             self.merge_new_default_sources(None)?;
             changed = true;
         }
-        // 输出配额和测速数量的默认值调大了（100 条、域名 20、反代 10、测速 100）：仍是旧默认值的跟着换，改过的不动
+        // 旧版本仍使用默认值的字段跟随新默认值。
         if c.schema < 6 {
             let d = Config::default();
             if c.total == 50 {
@@ -376,6 +405,26 @@ impl DataDir {
             if c.proxy_count == 5 {
                 c.proxy_count = d.proxy_count;
             }
+        }
+        // 旧版地区和网段的 0 表示不限，域名和反代的 0 则仍表示不选。
+        if old || c.schema < 7 {
+            if c.per_region == 0 {
+                c.per_region = -1;
+            }
+            if matches!(c.per_seg, 0 | 2) {
+                c.per_seg = -1;
+            }
+            if c.domain_count == 20 {
+                c.domain_count = -1;
+            }
+            if c.proxy_count == 10 {
+                c.proxy_count = -1;
+            }
+        }
+        // 旧版只存了主端口。升级一次后，用户仍可手动改回单端口。
+        if (old || c.schema < 8) && c.ports == [443] {
+            c.ports = default_ports();
+            c.all_ports = true;
         }
         // 内置来源有新增：补进用户的来源文件
         if c.schema < SCHEMA {

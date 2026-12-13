@@ -60,7 +60,8 @@ pub async fn run(
     speed::run(&mut cx, &mut fi.rows, fi.n_ip, None).await?;
     // 设了速度下限时测速还会淘汰一批：不够数就再补测、再测速一次。
     // 过下限的不到一半说明下限对这个网络太高，补测只会白白拖长时间。
-    let ip_slots = cx.cfg.total - cx.cfg.domain_count.min(cx.cfg.total / 2);
+    let stable_domains = fi.rows[fi.n_ip..].iter().filter(|r| r.stable).count();
+    let ip_slots = cx.cfg.total - cx.cfg.domain_slots().min(stable_domains);
     let fast = fi.rows[..fi.n_ip].iter().filter(|r| r.stable).count();
     if cx.cfg.min_speed_mbps > 0.0
         && fast * 2 >= ip_slots

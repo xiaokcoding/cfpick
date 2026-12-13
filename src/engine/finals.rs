@@ -1,6 +1,7 @@
 //! 阶段 4、5：挑决赛名单（配置了多个端口时择优），再多轮复测——TCP、HTTPS、节点握手，任何一步不过都判为不稳定。
 use super::ctx::Ctx;
 use super::util::{par, seg_of, VERIFY_TIMEOUT};
+use crate::config::limit;
 use crate::model::{colo_cc, Note, Row};
 use crate::probe::ProbeError;
 use anyhow::Result;
@@ -39,16 +40,15 @@ pub(super) async fn select(
     rows.sort_by(by_lat);
     drows.sort_by(by_lat);
     let n_final = cfg.speed_count.max(cfg.total + cfg.total / 2);
-    let cap = if cfg.per_region > 0 {
-        cfg.per_region + 2
-    } else {
-        usize::MAX
+    let cap = match cfg.per_region {
+        0 => 0,
+        n => limit(n).saturating_add(2),
     };
     // 深挖打开时同段要能多留几个，否则挖出来的都会被这个上限挡掉
-    let seg_cap = match (cfg.per_seg, cfg.dig_segs) {
-        (0, _) => usize::MAX,
-        (n, 0) => n,
-        (n, _) => n.max(10),
+    let seg_cap = if cfg.dig_segs > 0 && cfg.per_seg > 0 {
+        limit(cfg.per_seg).max(10)
+    } else {
+        limit(cfg.per_seg)
     };
     let mut per_cc: HashMap<String, usize> = HashMap::new();
     let mut per_seg: HashMap<String, usize> = HashMap::new();
@@ -66,10 +66,11 @@ pub(super) async fn select(
         }
     }
     let n_ip = finals.len();
-    let n_dom = if cfg.domain_count == 0 {
+    let slots = cfg.domain_slots();
+    let n_dom = if slots == 0 {
         0
     } else {
-        (cfg.domain_count * 2).max(cfg.domain_count + 2)
+        slots.saturating_mul(2).max(slots.saturating_add(2))
     };
     finals.extend(drows.into_iter().take(n_dom));
     cx.stats.finalists = finals.len();
@@ -151,7 +152,7 @@ pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<boo
         ..cx.cfg.clone()
     };
     let (total, per_region, seg_cap) = (cx.cfg.total, cx.cfg.per_region, cx.cfg.per_seg);
-    let domains = cx.cfg.domain_count.min(total / 2);
+    let domains = cx.cfg.domain_slots();
     for _ in 0..BACKFILL_ROUNDS {
         let mut per_cc: HashMap<String, usize> = HashMap::new();
         let mut per_seg: HashMap<String, usize> = HashMap::new();
@@ -178,9 +179,9 @@ pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<boo
             let a = per_cc.entry(r.cc.clone()).or_default();
             let b = per_seg.entry(seg_of(r.ip)).or_default();
             if batch.len() < want
-                && (!r.proxy || proxies < cx.cfg.proxy_count)
-                && (per_region == 0 || *a < per_region)
-                && (seg_cap == 0 || *b < seg_cap)
+                && (!r.proxy || proxies < limit(cx.cfg.proxy_count))
+                && *a < limit(per_region)
+                && *b < limit(seg_cap)
             {
                 *a += 1;
                 *b += 1;
@@ -330,7 +331,7 @@ pub(super) async fn confirm(cx: &mut Ctx<'_>, finals: &mut [Row]) -> Result<()> 
         }
     }
 
-    // 节点握手验证：向你的域名发 WebSocket 升级，edgetunnel 会回 101
+    // 节点握手验证：向验证域名发起 WebSocket 升级，成功时返回 101
     if !cfg.domain.is_empty() {
         let targets: Vec<(usize, SocketAddr)> = (0..finals.len())
             .map(|i| (i, SocketAddr::new(finals[i].ip, finals[i].port)))

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 #[command(
     name = "cfpick",
     version = cfpick::update::VERSION,
-    about = "Cloudflare 优选 IP / 域名：本机实测，输出 edgetunnel 可用的「地址:端口#标注」列表"
+    about = "在本机测试 Cloudflare IP 和域名，输出「地址:端口#标注」格式的优选列表"
 )]
 struct Cli {
     /// 数据目录（配置、来源、历史），默认 ~/.cfpick
@@ -64,7 +64,11 @@ enum Cmd {
 #[derive(Subcommand)]
 enum ConfigOp {
     /// 修改一项：值按 TOML 写，如 `set domain a.example.com`、`set ports "[443,2053]"`
-    Set { key: String, value: String },
+    Set {
+        key: String,
+        #[arg(allow_negative_numbers = true)]
+        value: String,
+    },
     /// 显示配置文件路径
     Path,
 }
@@ -74,12 +78,12 @@ struct ExportArgs {
     /// 输出总条数
     #[arg(long)]
     total: Option<usize>,
-    /// 每个地区保留几条（0 不限）
-    #[arg(long)]
-    per_region: Option<usize>,
-    /// 保留几个优选域名
-    #[arg(long)]
-    domains: Option<usize>,
+    /// 每个地区最多保留几个 IP（-1 不限）
+    #[arg(long, allow_negative_numbers = true, value_parser = clap::value_parser!(i32).range(-1..))]
+    per_region: Option<i32>,
+    /// 优选域名名额（-1 不限）
+    #[arg(long, allow_negative_numbers = true, value_parser = clap::value_parser!(i32).range(-1..))]
+    domains: Option<i32>,
     /// 输出格式：txt / csv / json
     #[arg(long, default_value = "txt")]
     format: String,
@@ -99,7 +103,7 @@ struct RunArgs {
     /// 强制日常复测
     #[arg(long)]
     quick: bool,
-    /// 你的 edgetunnel 自定义域名（会保存到配置）
+    /// 自定义验证域名（会保存到配置）
     #[arg(long)]
     domain: Option<String>,
     /// 端口，逗号分隔，如 443,2053
@@ -448,10 +452,7 @@ fn emit(res: &RunResult, cfg: &Config, a: &ExportArgs) -> Result<()> {
         }
         None => {
             if a.format == "txt" {
-                eprintln!(
-                    "\n── 优选列表（{} 条，粘贴到 edgetunnel 后台的优选列表）──",
-                    rows.len()
-                );
+                eprintln!("\n── 优选列表（{} 条）──", rows.len());
             }
             println!("{}", text.trim_end());
         }

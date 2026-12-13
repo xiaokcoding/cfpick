@@ -1,5 +1,5 @@
-//! 输出：按总条数 / 每地区条数挑选，生成 edgetunnel 优选列表格式 `地址:端口#标注`。
-use crate::config::Config;
+//! 按输出配额挑选结果，生成格式为 `地址:端口#标注` 的优选列表。
+use crate::config::{limit, Config};
 use crate::model::{Kind, Row};
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
@@ -36,46 +36,55 @@ pub fn make_label(row: &Row, cfg: &Config) -> String {
 
 /// 从按评分排好序的行里挑出最终列表。只收每轮复测都达标的行。
 pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
-    let (total, per_region, domain_count) = (cfg.total, cfg.per_region, cfg.domain_count);
+    let mut domains = 0usize;
     let mut proxies = 0usize;
     let mut seen = HashSet::new();
-    let ok: Vec<&Row> = rows
+    let mut ok: Vec<usize> = rows
         .iter()
-        .filter(|r| r.stable && seen.insert(r.key()))
+        .enumerate()
+        .filter(|(_, r)| r.stable && seen.insert(r.key()))
+        .map(|(i, _)| i)
         .collect();
-    let domains: Vec<&Row> = ok
-        .iter()
-        .copied()
-        .filter(|r| r.kind == Kind::Domain)
-        // 域名最多占一半名额，条数很少时也不会把 IP 挤光
-        .take(domain_count.min(total / 2))
-        .collect();
+    // 先按评分满足明确指定的名额，剩余位置由不限数量的类别和普通 IP 竞争。
+    if cfg.domain_count > 0 || cfg.proxy_count > 0 {
+        ok.sort_by_key(|&i| {
+            let r = &rows[i];
+            !((r.kind == Kind::Domain && cfg.domain_count > 0) || (r.proxy && cfg.proxy_count > 0))
+        });
+    }
     let mut per: HashMap<&str, usize> = HashMap::new();
     let mut segments: HashMap<String, usize> = HashMap::new();
-    let mut out: Vec<Row> = vec![];
-    let ip_quota = total.saturating_sub(domains.len());
-    for r in ok.iter().filter(|r| r.kind != Kind::Domain) {
-        if out.len() >= ip_quota {
+    let mut out = Vec::new();
+    for i in ok {
+        if out.len() >= cfg.total {
             break;
         }
-        if r.proxy && proxies >= cfg.proxy_count {
+        let r = &rows[i];
+        if r.kind == Kind::Domain {
+            if domains < cfg.domain_slots() {
+                domains += 1;
+                out.push(i);
+            }
+            continue;
+        }
+        if r.proxy && proxies >= limit(cfg.proxy_count) {
             continue;
         }
         let n = per.entry(r.cc.as_str()).or_default();
-        if per_region > 0 && *n >= per_region {
+        if *n >= limit(cfg.per_region) {
             continue;
         }
         let count = segments.entry(segment(r.ip)).or_default();
-        if cfg.per_seg > 0 && *count >= cfg.per_seg {
+        if *count >= limit(cfg.per_seg) {
             continue;
         }
         *count += 1;
         proxies += r.proxy as usize;
         *n += 1;
-        out.push((*r).clone());
+        out.push(i);
     }
-    out.extend(domains.into_iter().cloned());
-    out
+    out.sort_unstable();
+    out.into_iter().map(|i| rows[i].clone()).collect()
 }
 
 /// `metrics`：标注后面附带延迟和速度（没测速的只带延迟）。

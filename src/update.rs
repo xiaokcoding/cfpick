@@ -1,7 +1,7 @@
 //! 自更新：从 GitHub Releases 下载最新的可执行文件并替换自身。
 use crate::config::Config;
 use anyhow::{bail, Context, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -14,15 +14,22 @@ pub const VERSION: &str = match option_env!("CFPICK_VERSION") {
     None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
 };
 
-const DEFAULT_BASE: &str = "https://github.com/xiaokcoding/cfpick/releases/latest/download";
+const RELEASES: &str = "https://github.com/xiaokcoding/cfpick/releases";
+const API: &str = "https://api.github.com/repos/xiaokcoding/cfpick/releases/latest";
+const MIRRORS: [&str; 3] = [
+    "https://gh-proxy.com",
+    "https://ghfast.top",
+    "https://ghfile.geekertao.top",
+];
+const META_LIMIT: usize = 1024 * 1024;
+const BINARY_LIMIT: usize = 128 * 1024 * 1024;
 
-/// 下载地址前缀，可用环境变量 `CFPICK_UPDATE_URL` 换成镜像。
-fn base_url() -> String {
+/// 显式指定自建更新源时，只访问该源。
+fn custom_base() -> Option<String> {
     std::env::var("CFPICK_UPDATE_URL")
         .ok()
         .map(|s| s.trim().trim_end_matches('/').to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| DEFAULT_BASE.to_string())
 }
 
 /// 当前平台对应的发布文件名；没有预编译版本的平台返回 None。
@@ -59,19 +66,24 @@ pub struct Check {
     pub supported: bool,
 }
 
-fn client(cfg: &Config) -> reqwest::Client {
+fn client(cfg: &Config, custom: Option<&str>) -> Result<reqwest::Client> {
+    if let Some(base) = custom {
+        if !allowed_base(base) {
+            bail!("更新地址必须使用 HTTPS，本机地址除外");
+        }
+    }
     let mut b = reqwest::Client::builder()
-        .timeout(Duration::from_secs(300))
-        .connect_timeout(Duration::from_secs(10))
+        .connect_timeout(Duration::from_secs(6))
+        .read_timeout(Duration::from_secs(15))
         // https 的地址不允许被重定向到明文 http
-        .https_only(base_url().starts_with("https://"))
+        .https_only(!custom.is_some_and(|base| base.starts_with("http://")))
         .user_agent(concat!("cfpick/", env!("CARGO_PKG_VERSION")));
     if !cfg.fetch_proxy.trim().is_empty() {
         if let Ok(p) = reqwest::Proxy::all(cfg.fetch_proxy.trim()) {
             b = b.proxy(p);
         }
     }
-    b.build().unwrap_or_default()
+    Ok(b.build()?)
 }
 
 /// 可执行文件和校验值来自同一个地址，明文 HTTP 下两者都能被中途替换，只允许本机地址用。
@@ -86,45 +98,124 @@ fn allowed_base(base: &str) -> bool {
     }
 }
 
-async fn get(c: &reqwest::Client, name: &str) -> Result<Vec<u8>> {
-    let base = base_url();
-    if !allowed_base(&base) {
-        bail!("更新地址必须是 https：{base}");
-    }
-    let url = format!("{base}/{name}");
-    let hint = "连不上 GitHub 时，可在「参数」里填抓取代理（fetch_proxy）后重试";
-    let r = c
-        .get(&url)
+async fn get(c: &reqwest::Client, url: &str, limit: usize) -> Result<Vec<u8>> {
+    let mut r = c
+        .get(url)
+        .timeout(Duration::from_secs(if limit == META_LIMIT {
+            10
+        } else {
+            120
+        }))
         .send()
         .await
-        .with_context(|| format!("下载失败：{url}（{hint}）"))?;
-    if r.status() == reqwest::StatusCode::NOT_FOUND {
-        bail!("还没有发布版本，或这个版本里没有 {name}");
+        .context("连接更新源失败")?
+        .error_for_status()?;
+    let mut data = Vec::new();
+    while let Some(chunk) = r.chunk().await? {
+        if data.len() + chunk.len() > limit {
+            bail!("更新文件超出大小限制");
+        }
+        data.extend_from_slice(&chunk);
     }
-    if !r.status().is_success() {
-        bail!("下载失败：{url} 返回 {}", r.status());
-    }
-    Ok(r.bytes()
-        .await
-        .with_context(|| format!("下载中断：{url}（{hint}）"))?
-        .to_vec())
+    Ok(data)
 }
 
-async fn latest_version(c: &reqwest::Client) -> Result<String> {
-    let body = get(c, "version.txt").await?;
-    let v = String::from_utf8_lossy(&body).trim().to_string();
-    if parse_version(&v).is_none() {
-        bail!(
-            "版本信息格式不对：{}",
-            v.chars().take(40).collect::<String>()
-        );
+fn version(text: &str) -> Result<String> {
+    let v = text.trim().trim_start_matches('v');
+    if v.len() > 64 || parse_version(v).is_none() {
+        bail!("更新源返回的版本号无效");
     }
-    Ok(v)
+    Ok(v.to_string())
+}
+
+struct Release {
+    version: String,
+    digest: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    assets: Vec<GithubAsset>,
+}
+
+#[derive(Deserialize)]
+struct GithubAsset {
+    name: String,
+    digest: Option<String>,
+}
+
+async fn github_release(c: &reqwest::Client) -> Result<Release> {
+    let data = get(c, API, META_LIMIT).await?;
+    let release: GithubRelease = serde_json::from_slice(&data)?;
+    let digest = release
+        .assets
+        .iter()
+        .find(|asset| Some(asset.name.as_str()) == asset_name())
+        .and_then(|asset| asset.digest.as_deref()?.strip_prefix("sha256:"))
+        .filter(|s| valid_sha(s))
+        .map(str::to_ascii_lowercase);
+    Ok(Release {
+        version: version(&release.tag_name)?,
+        digest,
+    })
+}
+
+async fn version_file(c: &reqwest::Client, base: &str) -> Result<Release> {
+    let data = get(c, &format!("{base}/version.txt"), META_LIMIT).await?;
+    Ok(Release {
+        version: version(std::str::from_utf8(&data)?)?,
+        digest: None,
+    })
+}
+
+async fn latest_release(c: &reqwest::Client, custom: Option<&str>) -> Result<Release> {
+    if let Some(base) = custom {
+        return version_file(c, base).await;
+    }
+    if let Ok(release) = github_release(c).await {
+        return Ok(release);
+    }
+    let base = format!("{RELEASES}/latest/download");
+    let mirrors = MIRRORS.map(|m| format!("{m}/{base}"));
+    release_from_files(c, &base, &mirrors).await
+}
+
+async fn release_from_files(
+    c: &reqwest::Client,
+    base: &str,
+    mirrors: &[String],
+) -> Result<Release> {
+    // API 不可达时并行查询，官方文件有效就直接返回，不等较慢的镜像。
+    let backups = futures::future::join_all(mirrors.iter().map(|u| version_file(c, u)));
+    tokio::pin!(backups);
+    let official = version_file(c, base);
+    tokio::pin!(official);
+    let replies = tokio::select! {
+        result = &mut official => match result {
+            Ok(release) => return Ok(release),
+            Err(_) => backups.await,
+        },
+        replies = &mut backups => {
+            if let Ok(release) = official.await {
+                return Ok(release);
+            }
+            replies
+        }
+    };
+    // 镜像缓存可能不同步，取有效响应中的最高版本。
+    replies
+        .into_iter()
+        .flatten()
+        .max_by_key(|r| parse_version(&r.version))
+        .context("GitHub 和备用镜像均未返回有效版本，请检查网络或设置抓取代理后重试")
 }
 
 pub async fn check(cfg: &Config) -> Result<Check> {
     crate::sources::check_fetch_proxy(cfg).map_err(anyhow::Error::msg)?;
-    let latest = latest_version(&client(cfg)).await?;
+    let custom = custom_base();
+    let c = client(cfg, custom.as_deref())?;
+    let latest = latest_release(&c, custom.as_deref()).await?.version;
     Ok(Check {
         current: VERSION.to_string(),
         available: is_newer(&latest, VERSION),
@@ -134,16 +225,31 @@ pub async fn check(cfg: &Config) -> Result<Check> {
     })
 }
 
+fn valid_sha(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn expected_sha(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|l| {
         let mut it = l.split_whitespace();
         let (sum, file) = (it.next()?, it.next()?);
-        (file.trim_start_matches('*') == name).then(|| sum.to_lowercase())
+        (file.trim_start_matches('*') == name && valid_sha(sum)).then(|| sum.to_lowercase())
     })
 }
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn download(c: &reqwest::Client, urls: &[String], want: &str) -> Result<Vec<u8>> {
+    for url in urls {
+        if let Ok(bin) = get(c, url, BINARY_LIMIT).await {
+            if hex(&Sha256::digest(&bin)) == want {
+                return Ok(bin);
+            }
+        }
+    }
+    bail!("所有更新源均下载失败或校验不通过，未替换程序。请检查网络或设置抓取代理后重试")
 }
 
 /// 下载最新版并替换当前可执行文件，返回新版本号。`force` 为 true 时版本相同也重装。
@@ -156,18 +262,32 @@ pub async fn apply(cfg: &Config, force: bool) -> Result<String> {
         )
     })?;
     crate::sources::check_fetch_proxy(cfg).map_err(anyhow::Error::msg)?;
-    let c = client(cfg);
-    let latest = latest_version(&c).await?;
+    let custom = custom_base();
+    let c = client(cfg, custom.as_deref())?;
+    let release = latest_release(&c, custom.as_deref()).await?;
+    let latest = release.version;
     if !force && !is_newer(&latest, VERSION) {
         bail!("已经是最新版本（{VERSION}）");
     }
-    let sums = String::from_utf8_lossy(&get(&c, "SHA256SUMS").await?).to_string();
-    let want = expected_sha(&sums, name).with_context(|| format!("校验文件里没有 {name}"))?;
-    let bin = get(&c, name).await?;
-    let got = hex(&Sha256::digest(&bin));
-    if got != want {
-        bail!("下载的文件校验不通过（可能没下完整），没有替换，请重试");
+    // 固定版本，避免下载期间 latest 发生变化。内置镜像不能提供自己的校验值。
+    let base = custom
+        .clone()
+        .unwrap_or_else(|| format!("{RELEASES}/download/v{latest}"));
+    let want = match release.digest {
+        Some(sha) => sha,
+        None => {
+            let sums = get(&c, &format!("{base}/SHA256SUMS"), META_LIMIT)
+                .await
+                .context("无法从可信更新源获取 SHA256SUMS，未替换程序。请设置抓取代理后重试")?;
+            expected_sha(std::str::from_utf8(&sums)?, name)
+                .with_context(|| format!("校验文件里没有 {name} 的有效 SHA-256"))?
+        }
+    };
+    let mut urls = vec![format!("{base}/{name}")];
+    if custom.is_none() {
+        urls.extend(MIRRORS.map(|m| format!("{m}/{base}/{name}")));
     }
+    let bin = download(&c, &urls, &want).await?;
     replace_exe(&exe_path()?, &bin)?;
     Ok(latest)
 }
@@ -241,5 +361,49 @@ pub fn replace_exe(exe: &Path, bin: &[u8]) -> Result<()> {
 pub fn cleanup_old() {
     if let (Ok(exe), true) = (exe_path(), cfg!(windows)) {
         let _ = std::fs::remove_file(sibling(&exe, OLD_SUFFIX));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{routing::get as route, Router};
+
+    #[tokio::test]
+    async fn mirrors_skip_errors_html_and_stale_versions() {
+        let app = Router::new()
+            .route(
+                "/html/version.txt",
+                route(|| async { "<html>error</html>" }),
+            )
+            .route("/old/version.txt", route(|| async { "0.1.9" }))
+            .route("/new/version.txt", route(|| async { "v0.1.18\n" }))
+            .route("/wrong", route(|| async { "corrupt" }))
+            .route("/right", route(|| async { "verified" }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let root = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let c = reqwest::Client::builder().no_proxy().build().unwrap();
+        let bases = ["html", "old", "new"].map(|s| format!("{root}/{s}"));
+        let release = release_from_files(&c, &root, &bases).await.unwrap();
+        assert_eq!(release.version, "0.1.18");
+        assert!(release.digest.is_none());
+        let official = release_from_files(&c, &bases[1], &bases).await.unwrap();
+        assert_eq!(official.version, "0.1.9");
+        assert!(release_from_files(&c, &root, &bases[..1]).await.is_err());
+
+        let urls = ["missing", "wrong", "right"].map(|s| format!("{root}/{s}"));
+        let want = hex(&Sha256::digest(b"verified"));
+        assert!(download(&c, &urls[..2], &want).await.is_err());
+        assert_eq!(download(&c, &urls, &want).await.unwrap(), b"verified");
+        server.abort();
+    }
+
+    #[test]
+    fn checksum_must_match_the_requested_file() {
+        let sha = "AB".repeat(32);
+        let sums = format!("invalid  app.exe\n{sha}  *app.exe\n");
+        assert_eq!(expected_sha(&sums, "app.exe"), Some(sha.to_lowercase()));
+        assert_eq!(expected_sha(&sums, "other.exe"), None);
     }
 }
