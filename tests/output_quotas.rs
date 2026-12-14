@@ -11,9 +11,33 @@ fn row(id: u8, kind: Kind) -> Row {
         "proxy": kind == Kind::Proxy,
         "cc": "HK",
         "latency_ms": 10,
+        "speed_mbps": 8.0,
         "stable": true
     }))
     .unwrap()
+}
+
+#[test]
+fn only_successful_latest_measurements_at_or_above_minimum_are_selected() {
+    let mut cfg = Config::default();
+    assert_eq!(cfg.min_speed_mbps, 5.0);
+    let mut rows: Vec<_> = (1..=6).map(|i| row(i, Kind::Third)).collect();
+    rows[0].speed_mbps = None;
+    rows[1].speed_mbps = Some(0.0);
+    rows[2].speed_mbps = Some(4.999);
+    rows[2].speed_avg = Some(15.0);
+    rows[3].speed_err = Some("timeout".into());
+    rows[4].speed_mbps = Some(5.0);
+    rows[4].speed_avg = Some(2.0);
+    rows[5].speed_mbps = Some(0.03);
+    let picked = select(&rows, &cfg);
+    assert_eq!(picked.len(), 1);
+    assert_eq!(picked[0].address, "item-5");
+    assert!(cfpick::output::format_line(&rows[5], true).contains("0.03MB/s"));
+    cfg.min_speed_mbps = 0.0;
+    assert_eq!(select(&rows, &cfg).len(), 3);
+    cfg.speed_count = 0;
+    assert_eq!(select(&rows, &cfg).len(), 6);
 }
 
 #[test]

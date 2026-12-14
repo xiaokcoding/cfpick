@@ -36,14 +36,31 @@ pub fn make_label(row: &Row, cfg: &Config) -> String {
 
 /// 从按评分排好序的行里挑出最终列表。只收每轮复测都达标的行。
 pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
+    let eligible = (0..rows.len()).filter(|&i| speed_ok(&rows[i], cfg));
+    quota_indices(rows, cfg, eligible)
+        .into_iter()
+        .map(|i| rows[i].clone())
+        .collect()
+}
+
+pub(crate) fn speed_ok(r: &Row, cfg: &Config) -> bool {
+    !cfg.speed_enabled()
+        || (r.speed_err.is_none()
+            && r.speed_mbps
+                .is_some_and(|v| v.is_finite() && v > 0.0 && v >= cfg.min_speed_mbps))
+}
+
+/// 按指定顺序分配名额，测速前也可用来挑出需要补测的候选。
+pub(crate) fn quota_indices(
+    rows: &[Row],
+    cfg: &Config,
+    order: impl Iterator<Item = usize>,
+) -> Vec<usize> {
     let mut domains = 0usize;
     let mut proxies = 0usize;
     let mut seen = HashSet::new();
-    let mut ok: Vec<usize> = rows
-        .iter()
-        .enumerate()
-        .filter(|(_, r)| r.stable && seen.insert(r.key()))
-        .map(|(i, _)| i)
+    let mut ok: Vec<usize> = order
+        .filter(|&i| rows[i].stable && seen.insert(rows[i].key()))
         .collect();
     // 先按评分满足明确指定的名额，剩余位置由不限数量的类别和普通 IP 竞争。
     if cfg.domain_count > 0 || cfg.proxy_count > 0 {
@@ -84,7 +101,15 @@ pub fn select(rows: &[Row], cfg: &Config) -> Vec<Row> {
         out.push(i);
     }
     out.sort_unstable();
-    out.into_iter().map(|i| rows[i].clone()).collect()
+    out
+}
+
+fn format_speed(v: f64) -> String {
+    if v < 1.0 {
+        format!("{v:.2}")
+    } else {
+        format!("{v:.1}")
+    }
 }
 
 /// `metrics`：标注后面附带延迟和速度（没测速的只带延迟）。
@@ -98,7 +123,7 @@ pub fn format_line(r: &Row, metrics: bool) -> String {
     if metrics {
         line.push_str(&format!(" {:.0}ms", r.latency_ms));
         if let Some(v) = r.speed_mbps {
-            line.push_str(&format!(" {v:.1}MB/s"));
+            line.push_str(&format!(" {}MB/s", format_speed(v)));
         }
     }
     line
@@ -136,7 +161,7 @@ pub fn format_csv(rows: &[Row]) -> String {
             measured(format!("{:.0}%", r.loss * 100.0)),
             measured(format!("{:.1}", r.jitter_ms)),
             r.http_ms.map(|v| format!("{v:.0}")).unwrap_or_default(),
-            r.speed_mbps.map(|v| format!("{v:.1}")).unwrap_or_default(),
+            r.speed_mbps.map(format_speed).unwrap_or_default(),
             measured(format!("{:.0}", r.score)),
             measured(r.streak.to_string()),
             q(&r.sources.join("/")),

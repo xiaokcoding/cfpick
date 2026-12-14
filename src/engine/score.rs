@@ -13,30 +13,17 @@ pub(super) fn rank(finals: &mut [Row], cfg: &Config) {
     for r in finals.iter_mut() {
         r.streak = if r.stable { r.streak + 1 } else { 0 };
     }
-    rescore(finals, cfg);
-}
-
-/// 只重算评分和排序，不动连续达标次数。
-pub(super) fn rescore(finals: &mut [Row], cfg: &Config) {
     let b = Benchmarks::compute(finals);
     for r in finals.iter_mut() {
-        r.score = score(
-            r,
-            cfg,
-            b.max_speed,
-            b.typical_speed,
-            b.best_latency,
-            b.best_http,
-        );
+        r.score = score(r, cfg, b.max_speed, 0.0, b.best_latency, b.best_http);
         r.label = make_label(r, cfg);
     }
     finals.sort_by(|a, b| b.stable.cmp(&a.stable).then(b.score.total_cmp(&a.score)));
 }
 
-/// 评分的基准：本轮决赛里最快 / 典型速度、最低延迟 / 响应头。
+/// 评分的基准：本轮决赛里最快速度、最低延迟 / 响应头。
 struct Benchmarks {
     max_speed: f64,
-    typical_speed: f64,
     best_latency: f64,
     best_http: f64,
 }
@@ -48,11 +35,8 @@ impl Benchmarks {
             .clone()
             .filter_map(Row::measured_speed)
             .fold(0.0, f64::max);
-        let mut speeds: Vec<f64> = eligible.clone().filter_map(Row::measured_speed).collect();
-        speeds.sort_by(|a, b| a.total_cmp(b));
         Self {
             max_speed,
-            typical_speed: speeds.get(speeds.len() / 2).copied().unwrap_or(0.0),
             best_latency: min_or_zero(eligible.clone().map(|r| r.latency_ms)),
             best_http: min_or_zero(eligible.filter_map(|r| r.http_ms)),
         }
@@ -91,12 +75,13 @@ pub(super) fn set_speed(r: &mut Row, v: f64, t: u64) {
 }
 
 /// 综合评分（0~100+）：速度、延迟、丢包、抖动、响应头延迟按权重加权，缺哪项就按其余项折算。
-/// 测速失败记 0 分；没轮到测速的按已测地址的中位速度算，不占便宜也不吃亏。连续多次达标加分，不稳定段扣分。
+/// 未测或失败不获得速度分。连续多次达标加分，不稳定段扣分。
+/// 保留旧接口的中位速度参数以兼容已有调用方。
 pub fn score(
     r: &Row,
     cfg: &Config,
     max_speed: f64,
-    typical_speed: f64,
+    _typical_speed: f64,
     best_latency: f64,
     best_http: f64,
 ) -> f64 {
@@ -104,14 +89,14 @@ pub fn score(
     // 速度按对数归一化：一个特别快的地址不会把其余地址的速度分一起压扁
     let lmax = max_speed.max(1.0);
     let sp = |v: f64| unit((1.0 + v).ln() / (1.0 + lmax).ln());
-    let speed = if max_speed <= 0.0 {
+    let speed = if !cfg.speed_enabled() || max_speed <= 0.0 {
         None
     } else if r.speed_err.is_some() {
         Some(0.0)
     } else if let Some(v) = r.measured_speed() {
         Some(sp(v))
     } else {
-        Some(sp(typical_speed))
+        Some(0.0)
     };
     // 延迟 / 响应头：相对本轮最优值折算，越接近最优分越高
     let rel = |x: f64, best: f64, cap: f64| {

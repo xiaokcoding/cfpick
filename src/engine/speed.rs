@@ -3,77 +3,86 @@ use super::ctx::Ctx;
 use super::score::set_speed;
 use super::util::spread_by_colo;
 use crate::model::{Note, Row};
+use crate::output::{quota_indices, speed_ok};
 use anyhow::{bail, Result};
-use std::collections::HashSet;
 use std::net::SocketAddr;
+use std::ops::Range;
 
 const SPEED_FRESH_SECS: u64 = 24 * 3600;
-const QUICK_SPEED_TESTS: usize = 6;
 
-fn enforce_minimum(rows: &mut [Row], minimum: f64) {
-    if minimum <= 0.0 {
-        return;
-    }
-    for r in rows.iter_mut().filter(|r| r.stable) {
-        // 下限只看最近一次实测；历史平均值不能代替本次结果。
-        match r.speed_mbps.filter(|_| r.measured_speed().is_some()) {
-            Some(v) if v >= minimum => {}
-            Some(_) => {
-                r.stable = false;
-                r.note = Note::SpeedUnder;
-            }
-            None => {
-                r.stable = false;
-                r.note = Note::NoSpeed;
-            }
-        }
-    }
+/// 优先使用已经达标的地址，只给仍能占到输出名额的候选补测。
+fn pending(rows: &[Row], cfg: &crate::config::Config, order: &[usize]) -> Vec<usize> {
+    let ready = (0..rows.len()).filter(|&i| speed_ok(&rows[i], cfg));
+    let untested = order
+        .iter()
+        .copied()
+        .filter(|&i| rows[i].speed_mbps.is_none());
+    quota_indices(rows, cfg, ready.chain(untested))
+        .into_iter()
+        .filter(|&i| rows[i].speed_mbps.is_none())
+        .collect()
 }
 
-/// `only`：只给这些地址（`Row::key`）补测，不重新挑测速名单。
 pub(super) async fn run(
     cx: &mut Ctx<'_>,
     finals: &mut [Row],
     n_ip: usize,
-    only: Option<&HashSet<String>>,
+    batch: Option<Range<usize>>,
 ) -> Result<()> {
     let cfg = &cx.cfg;
-    let rep = cx.rep;
-    let t = cx.t;
-    let need_speed = cfg.min_speed_mbps > 0.0;
-    for r in finals.iter_mut().filter(|_| only.is_none()) {
-        if r.speed_err.is_some()
-            || t.saturating_sub(r.speed_at) >= SPEED_FRESH_SECS
+    let initial = batch.is_none();
+    let range = batch.unwrap_or(0..finals.len());
+    for r in &mut finals[range.clone()] {
+        if !cfg.speed_enabled()
+            || r.speed_err.is_some()
+            || cx.t.saturating_sub(r.speed_at) >= SPEED_FRESH_SECS
             || !cx.speed_urls.iter().any(|u| u.key() == r.speed_source)
+            || !speed_ok(r, cfg)
         {
             r.clear_speed();
         }
     }
-    if cx.speed_urls.is_empty() {
-        enforce_minimum(finals, cfg.min_speed_mbps);
+    if !cfg.speed_enabled() {
         return Ok(());
     }
-    let ip_order: Vec<usize> = (0..n_ip).filter(|i| finals[*i].stable).collect();
-    let ip_pick = spread_by_colo(&ip_order, finals, cfg.speed_count.min(n_ip));
-    let mut idx: Vec<usize> = (0..finals.len())
-        .filter(|i| {
-            finals[*i].stable
-                && (need_speed
-                    || ip_pick.contains(i)
-                    || (*i >= n_ip && *i - n_ip < cfg.domain_slots()))
-        })
+    let ips: Vec<_> = range
+        .clone()
+        .filter(|&i| i < n_ip && finals[i].stable)
         .collect();
-    if let Some(keys) = only {
-        idx = (0..finals.len())
-            .filter(|i| finals[*i].stable && keys.contains(&finals[*i].key()))
+    let mut order = spread_by_colo(&ips, finals, ips.len());
+    let domains = range.clone().filter(|&i| i >= n_ip && finals[i].stable);
+    order.extend(domains.clone());
+    if initial && cx.full {
+        let mut first: Vec<_> = order
+            .iter()
+            .take(cfg.speed_count.min(ips.len()))
+            .copied()
             .collect();
-    } else if need_speed {
-        idx.retain(|i| finals[*i].speed_mbps.is_none_or(|v| v < cfg.min_speed_mbps));
-    } else if !cx.full {
-        idx.retain(|i| finals[*i].measured_speed().is_none());
-        idx.sort_by_key(|i| finals[*i].speed_at);
-        idx.truncate(QUICK_SPEED_TESTS);
+        first.extend(domains.take(cfg.domain_slots()));
+        if !first.is_empty() {
+            measure(cx, finals, first).await?;
+        }
     }
+    loop {
+        let idx = pending(finals, &cx.cfg, &order);
+        if idx.is_empty() {
+            break;
+        }
+        measure(cx, finals, idx).await?;
+    }
+    for r in finals[range].iter_mut().filter(|r| r.stable) {
+        if !speed_ok(r, &cx.cfg) {
+            r.stable = false;
+            r.note = Note::NoSpeed;
+        }
+    }
+    Ok(())
+}
+
+async fn measure(cx: &mut Ctx<'_>, finals: &mut [Row], idx: Vec<usize>) -> Result<()> {
+    let cfg = &cx.cfg;
+    let rep = cx.rep;
+    let t = cx.t;
     let total = idx.len();
     let tested_before = cx.stats.speed_tested;
     let mut passed = 0;
@@ -141,6 +150,14 @@ pub(super) async fn run(
                 r.speed_err = last_error;
             }
         }
+        if !speed_ok(r, cfg) {
+            r.stable = false;
+            r.note = if r.speed_err.is_some() {
+                Note::NoSpeed
+            } else {
+                Note::SpeedUnder
+            };
+        }
         cx.stats.speed_tested = tested_before + done + 1;
         rep.stage(
             "speed",
@@ -152,14 +169,46 @@ pub(super) async fn run(
         );
     }
     if total > 0 && passed == 0 {
-        let warning = if need_speed {
-            "本轮测速全部失败；没有有效实测速度的地址无法通过速度下限，上次成功结果会保留。"
-        } else {
-            "本轮测速全部失败；已清除失败地址的旧速度，本轮按其余指标排序。"
-        };
+        let warning = "本批测速全部失败，失败地址已淘汰。";
         rep.warn(warning);
         cx.warnings.push(warning.into());
     }
-    enforce_minimum(finals, cfg.min_speed_mbps);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn fills_gaps_beyond_six_and_replaces_rejected_candidates() {
+        let cfg = Config {
+            total: 9,
+            ..Config::default()
+        };
+        let mut rows: Vec<Row> = (0..11)
+            .map(|i| {
+                serde_json::from_value(serde_json::json!({
+                    "address": format!("item-{i}"), "ip": "192.0.2.1", "port": 443,
+                    "kind": "third", "latency_ms": 10, "stable": true
+                }))
+                .unwrap()
+            })
+            .collect();
+        rows[10].speed_mbps = Some(5.0);
+        let order: Vec<_> = (0..rows.len()).collect();
+        assert_eq!(pending(&rows, &cfg, &order), (0..8).collect::<Vec<_>>());
+        for r in &mut rows[..6] {
+            r.speed_mbps = Some(7.0);
+        }
+        rows[6].stable = false;
+        rows[6].speed_err = Some("timeout".into());
+        rows[7].stable = false;
+        rows[7].speed_mbps = Some(4.9);
+        assert_eq!(pending(&rows, &cfg, &order), vec![8, 9]);
+        rows[8].speed_mbps = Some(6.0);
+        rows[9].speed_mbps = Some(6.0);
+        assert!(pending(&rows, &cfg, &order).is_empty());
+    }
 }

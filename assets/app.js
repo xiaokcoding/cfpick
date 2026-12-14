@@ -25,6 +25,10 @@ const STATE = {
   builtin: '内置',
 };
 
+// 键盘操作即时响应，指针操作保留按压和弹层反馈。
+document.addEventListener('keydown', () => document.documentElement.toggleAttribute('data-keyboard', true), true);
+document.addEventListener('pointerdown', () => document.documentElement.removeAttribute('data-keyboard'), true);
+
 function toast(m) {
   const t = $('#toast');
   t.textContent = m;
@@ -86,8 +90,8 @@ const FIELDS = {
     ['max_latency_ms', '延迟上限（毫秒）', 'number'],
     ['min_latency_ms', '延迟下限（毫秒）', 'number', '低于它的当作被代理劫持的假延迟丢弃；0 表示不限'],
     ['max_loss', '连接失败率上限（0~1）', 'number', null, null, 0.05],
-    ['min_speed_mbps', '速度下限（MB/s）', 'number', '0 表示不限', null, 0.5],
-    ['speed_count', '测速数量（前 N 名）', 'number'],
+    ['min_speed_mbps', '速度下限（MB/s）', 'number', '默认 5，设为 0 仍需测速成功；与测速数量同时为 0 可关闭测速', null, 0.5],
+    ['speed_count', '全量首批测速 IP 数量', 'number', '名额不足时继续补测，日常模式优先使用有效缓存'],
     ['speed_secs', '单个地址测速时长（秒）', 'number', null, null, 0.5],
     ['concurrency', '并发数', 'number'],
     ['confirm_rounds', '决赛复测轮数', 'number', '每一轮都达标才进最终列表'],
@@ -119,7 +123,7 @@ function buildForm() {
     $('#' + gid).innerHTML = fs
       .map(([k, label, type, hint, opts, step]) => {
         const id = 'c-' + k,
-          small = hint ? `<small>${esc(hint)}</small>` : '';
+          small = hint ? `<small id="${id}-hint">${esc(hint)}</small>` : '';
         if (type === 'bool')
           return `<div class="f chk"><label><input type="checkbox" id="${id}">${esc(label)}</label>${small}</div>`;
         if (type === 'select')
@@ -132,6 +136,9 @@ function buildForm() {
         return `<div class="f"><label for="${id}">${esc(label)}</label><input id="${id}" ${attrs}>${small}</div>`;
       })
       .join('');
+    for (const hint of $$('#' + gid + ' small')) {
+      hint.parentElement.querySelector('input,select').setAttribute('aria-describedby', hint.id);
+    }
   }
 }
 function fillForm(c) {
@@ -144,14 +151,26 @@ function fillForm(c) {
       else if (type === 'list') el.value = (c[k] || []).join(',');
       else if (type === 'urls') el.value = (c[k] || []).join(', ');
       else el.value = c[k];
+      el.dataset.saved = fieldValue(el);
     }
+  updateUnsaved();
   if (!dirty.has('domain')) $('#domain').value = c.domain || '';
   if (!dirty.has('manual')) $('#manual').value = (c.manual || []).join('\n');
+}
+function fieldValue(el) {
+  return el.type === 'checkbox' ? String(el.checked) : el.value;
+}
+function updateUnsaved() {
+  $('#unsaved').classList.toggle('hide', ![...dirty].some((key) => key.startsWith('c-')));
 }
 for (const ev of ['input', 'change'])
   document.addEventListener(ev, (e) => {
     const id = e.target && e.target.id;
-    if (id && (id.startsWith('c-') || id === 'domain' || id === 'manual')) dirty.add(id);
+    if (id && (id.startsWith('c-') || id === 'domain' || id === 'manual')) {
+      if (id.startsWith('c-') && fieldValue(e.target) === e.target.dataset.saved) dirty.delete(id);
+      else dirty.add(id);
+      updateUnsaved();
+    }
   });
 function readForm() {
   const c = { ...S.config };
@@ -391,7 +410,7 @@ plane.onpointerup =
       drag = null;
     };
 
-// 按显示的整数毫秒比较。并列最高一起标红，只有一个延迟值时不区分快慢。
+// 按显示的整数毫秒比较。并列最高归为一档，只有一个延迟值时不区分快慢。
 function latencyScale(values) {
   if (!values.length) return [];
   const min = Math.round(Math.min(...values));
@@ -521,7 +540,6 @@ async function load() {
     pickPager.reset();
     allPager.reset();
     coloScroll.scrollTop = 0;
-    coloScroll.scrollTop = 0;
     moveMap(1, 0, 0);
     $('#result-nav button').click();
   }
@@ -533,7 +551,7 @@ async function load() {
   $('#ports').textContent = ports.length === 1 ? ports[0] : ports.length + ' 个';
   $('#total').textContent = S.config.total + ' 条';
   $('#ver').textContent = 'v' + S.version;
-  $('#datadir').textContent = '数据目录：' + S.data_dir;
+  $('#datadir').title = $('#datadir').textContent = '数据目录：' + S.data_dir;
   if (!S.running) srcStatus = Object.fromEntries((S.result?.sources || []).map((s) => [s.name, s]));
   renderResult();
   renderSources();
@@ -552,12 +570,13 @@ function renderResult() {
   $('#t-result').classList.toggle('populated', !!r);
   renderAlerts();
   if (!r) {
+    renderMetrics();
     $('#netinfo').textContent = '';
     return;
   }
   const n = r.network;
   $('#netinfo').textContent =
-    `当前结果的网络：${n.name}${n.ip ? ' · 出口 ' + n.ip : ''}${n.location ? ' · ' + n.location : ''}`;
+    `${n.name}${n.ip ? ' · 出口 ' + n.ip : ''}${n.location ? ' · ' + n.location : ''}`;
   renderPicked();
   $('#resmeta').textContent =
     `${ago(r.started)} · ${r.mode === 'full' ? '全量扫描' : '日常复测'} · 验证域名 ${r.verify_host}`;
@@ -577,6 +596,50 @@ function renderResult() {
 }
 const latCls = (v) => (v < 100 ? 'ok' : v < 200 ? 'mid' : 'bad');
 const addrOf = (x) => (x.kind !== 'domain' && x.ip.includes(':') ? '[' + x.address + ']' : x.address) + ':' + x.port;
+const formatSpeed = (v) => v.toFixed(v < 1 ? 2 : 1);
+function renderMetrics(rows = [], sp = []) {
+  const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
+  const lat = rows.map((x) => x.latency_ms),
+    st = S.result?.stats;
+  const kpi = (icon, t, v, u, e) =>
+    `<div class="kpi">
+      <span><svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>${t}</span>
+      <b>${v}<small>${u}</small></b><em>${e}</em>
+    </div>`;
+  if (!st) {
+    $('#kpis').innerHTML =
+      kpi('target', '入选条数', '—', '/ ' + S.config.total, '') +
+      kpi('pulse', '平均延迟', '—', 'ms', '') +
+      kpi('gauge', '平均速度', '—', 'MB/s', '') +
+      kpi('check', '达标地址', '—', '个', '') +
+      kpi('history', '本次用时', '—', '秒', '');
+    return;
+  }
+  $('#kpis').innerHTML =
+    kpi(
+      'target',
+      '入选条数',
+      rows.length,
+      '/ ' + S.config.total,
+      `域名 ${rows.filter((x) => x.kind === 'domain').length} · 反代 ${rows.filter((x) => x.proxy).length}`,
+    ) +
+    kpi(
+      'pulse',
+      '平均延迟',
+      lat.length ? avg(lat).toFixed(0) : '—',
+      'ms',
+      lat.length ? `最低 ${Math.min(...lat).toFixed(0)} ms` : '',
+    ) +
+    kpi(
+      'gauge',
+      '平均速度',
+      sp.length ? formatSpeed(avg(sp)) : '—',
+      'MB/s',
+      sp.length ? `最高 ${formatSpeed(Math.max(...sp))} · 已测 ${sp.length} 条` : '还没有测速',
+    ) +
+    kpi('check', '达标地址', S.result.rows.filter((x) => x.stable).length, '个', `决赛 ${st.finalists} · 可用 ${st.verified}`) +
+    kpi('history', '本次用时', Math.round(S.result.secs), '秒', `候选 ${st.candidates}`);
+}
 function renderPicked() {
   const r = S.result,
     c = S.config,
@@ -599,38 +662,7 @@ function renderPicked() {
   } else rows = rows.filter(Boolean);
   const sp = rows.map((x) => x.speed_mbps).filter((v) => v != null),
     maxSp = Math.max(1, ...sp);
-  const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : null);
-  const lat = rows.map((x) => x.latency_ms),
-    st = r.stats;
-  const kpi = (icon, t, v, u, e) =>
-    `<div class="kpi">
-      <span><svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>${t}</span>
-      <b>${v}<small>${u}</small></b><em>${e}</em>
-    </div>`;
-  $('#kpis').innerHTML =
-    kpi(
-      'target',
-      '入选条数',
-      rows.length,
-      '/ ' + c.total,
-      `域名 ${rows.filter((x) => x.kind === 'domain').length} · 反代 ${rows.filter((x) => x.proxy).length}`,
-    ) +
-    kpi(
-      'pulse',
-      '平均延迟',
-      lat.length ? avg(lat).toFixed(0) : '—',
-      'ms',
-      lat.length ? `最低 ${Math.min(...lat).toFixed(0)} ms` : '',
-    ) +
-    kpi(
-      'gauge',
-      '平均速度',
-      sp.length ? avg(sp).toFixed(1) : '—',
-      'MB/s',
-      sp.length ? `最高 ${Math.max(...sp).toFixed(1)} · 已测 ${sp.length} 条` : '还没有测速',
-    ) +
-    kpi('check', '达标地址', r.rows.filter((x) => x.stable).length, '个', `决赛 ${st.finalists} · 可用 ${st.verified}`) +
-    kpi('history', '本次用时', Math.round(r.secs), '秒', `候选 ${st.candidates}`);
+  renderMetrics(rows, sp);
   $('#listn').textContent = rows.length;
   $('#copy span').textContent = '复制全部 ' + lines.length + ' 条';
   $('#copy').disabled = !lines.length;
@@ -643,7 +675,7 @@ function renderPicked() {
         const i = pickPager.offset + index;
         const s =
           x.speed_mbps != null
-            ? `<span class="spd">${x.speed_mbps.toFixed(1)} MB/s<i><u style="width:${Math.min(100, (x.speed_mbps / maxSp) * 100)}%"></u></i></span>`
+            ? `<span class="spd">${formatSpeed(x.speed_mbps)} MB/s<i><u style="width:${Math.min(100, (x.speed_mbps / maxSp) * 100)}%"></u></i></span>`
             : `<span class="mute"${x.speed_err ? ` title="${esc(x.speed_err)}"` : ''}>${x.speed_err ? '失败' : '未测'}</span>`;
         return `<tr><td class="r mute">${i + 1}</td>
       <td class="mono addr" data-cp="${i}" title="点击复制这一条">${esc(addrOf(x))}</td>
@@ -725,7 +757,7 @@ function renderRows() {
             : '');
         const sp =
           x.speed_mbps != null
-            ? `<span title="${esc(speedInfo)}">${x.speed_mbps.toFixed(1)} MB/s</span>`
+            ? `<span title="${esc(speedInfo)}">${formatSpeed(x.speed_mbps)} MB/s</span>`
             : x.speed_err
               ? `<span class="mute" title="${esc(x.speed_err)}">失败</span>`
               : '<span class="mute">未测</span>';
@@ -838,12 +870,15 @@ function renderSources() {
     button.setAttribute('aria-pressed', family === sourceFamily);
     button.querySelector('span').textContent = families[family];
   }
+  const categoryFocus = document.activeElement?.dataset?.category;
   $('#source-categories').innerHTML = Object.entries({ '': '全部来源', ...CAT })
     .map(
       ([key, label]) =>
         `<button data-category="${key}" aria-pressed="${key === sourceCategory}">${label}<span>${counts[key] || 0}</span></button>`,
     )
     .join('');
+  if (categoryFocus !== undefined)
+    $(`#source-categories [data-category="${categoryFocus}"]`)?.focus({ preventScroll: true });
   $('#src-matches').textContent = matches.length === families[sourceFamily] ? '' : matches.length + ' 个匹配';
   pageSources = sourcePager.slice(matches);
   $('#source-grid').innerHTML =
@@ -856,23 +891,26 @@ function renderSources() {
         const count = st ? st.count : s.items?.length;
         const status = st ? STATE[st.state] || st.state : s.url ? '待抓取' : '内置';
         return `<article class="source">
-      <div class="row">
-        <input type="checkbox" aria-label="选择 ${esc(s.name)}" data-select="${i}">
+      <input type="checkbox" aria-label="选择 ${esc(s.name)}" data-select="${i}">
+      <div class="source-main">
         <button class="source-title" data-ed="${i}" title="编辑 ${esc(s.name)}">${esc(s.name)}</button>
-        <input type="checkbox" role="switch" aria-label="启用 ${esc(s.name)}" data-en="${i}" ${s.enabled ? 'checked' : ''}>
+        <div class="source-url mono" title="${esc(summary.slice(0, 320))}">${esc(summary.slice(0, 320))}</div>
       </div>
-      <div class="source-info">
+      <div class="source-kind">
         <span class="chip ${s.category}">${CAT[s.category]}</span>
         ${s.ipv6 ? '<span class="chip">IPv6</span>' : ''}
-        <span class="mute">${s.url ? '缓存 ' + s.ttl_hours + ' 小时' : '内置清单'}</span>
-        <b class="right">${count == null ? '' : count + ' 项'}</b>
       </div>
-      <div class="source-url mono" title="${esc(summary.slice(0, 320))}">${esc(summary.slice(0, 320))}</div>
-      <div class="source-foot">
+      <div class="source-cache">${s.url ? s.ttl_hours + ' 小时' : '内置清单'}
+        <small>${count == null ? '' : count + ' 项'}</small>
+      </div>
+      <div class="source-state">
         <span class="chip ${color}" title="${esc(st?.error)}">${esc(status)}</span>
         <small>${st?.fetched_at ? ago(st.fetched_at) : ''}</small>
-        <button class="sm ghost right" data-ed="${i}" aria-label="编辑来源 ${esc(s.name)}">编辑</button>
       </div>
+      <input type="checkbox" role="switch" aria-label="启用 ${esc(s.name)}" data-en="${i}" ${s.enabled ? 'checked' : ''}>
+      <button class="sm ghost edit" data-ed="${i}" aria-label="编辑来源 ${esc(s.name)}">
+        <svg class="icon" aria-hidden="true"><use href="#i-edit" /></svg>
+      </button>
     </article>`;
       })
       .join('') || '<p class="empty">没有匹配的来源</p>';
@@ -940,18 +978,32 @@ function renderTrend() {
     ? chart(
         pts,
         [
-          { k: 'avg_ms', name: '平均延迟', c: '#3b82f6' },
-          { k: 'best_ms', name: '最低延迟', c: '#10b981' },
+          { k: 'avg_ms', name: '平均延迟', c: 'var(--text)' },
+          { k: 'best_ms', name: '最低延迟', c: 'var(--hint)' },
         ],
         '毫秒',
       ) +
-      chart(pts, [{ k: 'avg_speed', name: '平均速度', c: '#f59e0b' }], 'MB/s') +
-      chart(pts, [{ k: 'stable', name: '达标数量', c: '#8b5cf6' }], '个')
+      chart(pts, [{ k: 'avg_speed', name: '平均速度', c: 'var(--text)' }], 'MB/s') +
+      chart(pts, [{ k: 'stable', name: '达标数量', c: 'var(--text)' }], '个')
     : '<div class="mute">这个网络还没有走势数据，再测一次就有了。</div>';
 }
 
 /* ───── 运行与进度 ───── */
 const stages = {};
+const modeHints = {
+  auto: '首次全量扫描，之后优先复测。',
+  quick: '优先复测上次入选的地址和新增候选。',
+  full: '重新扫描所有来源，通常需要几分钟。',
+};
+function currentMode() {
+  return $('#mode input:checked').value;
+}
+function setMode(value) {
+  $(`#mode input[value="${value}"]`).checked = true;
+  $('#mode-hint').textContent = modeHints[value];
+}
+$('#mode').onchange = () => setMode(currentMode());
+
 function resetProgress() {
   for (const k in stages) delete stages[k];
   $('#run-net').textContent = '';
@@ -962,7 +1014,7 @@ function onEvent(e) {
   if (e.type === 'started') {
     resetProgress();
     setRunning(true);
-    if (['full', 'quick'].includes(e.mode)) $('#mode').value = e.mode;
+    if (['full', 'quick'].includes(e.mode)) setMode(e.mode);
   } else if (e.type === 'stage') {
     if (!e.total) return;
     let el = stages[e.id + e.name];
@@ -974,8 +1026,8 @@ function onEvent(e) {
       stages[e.id + e.name] = el;
     }
     el.children[0].textContent = e.name;
-    el.children[1].classList.toggle('done', e.finished);
-    el.children[1].firstChild.style.width = (e.total ? (e.done / e.total) * 100 : 100) + '%';
+    el.children[1].classList.toggle('done', !!e.finished);
+    el.children[1].firstChild.style.transform = `scaleX(${Math.min(1, e.done / e.total)})`;
     el.children[2].textContent = `${e.done}/${e.total}，通过 ${e.passed}`;
   } else if (e.type === 'log') {
     const d = document.createElement('div');
@@ -1008,12 +1060,12 @@ let RUNNING = false,
   requestedMode = 'auto';
 function setRunning(on) {
   if (!on && RUNNING) {
-    $('#mode').value = requestedMode;
+    setMode(requestedMode);
     $('#progress').open = false;
     $('#progress-title').textContent = '测试结束';
   }
   if (on && !RUNNING) {
-    requestedMode = $('#mode').value;
+    requestedMode = currentMode();
     $('#progress').open = true;
     $('#progress-title').textContent = '正在测试';
     $('#progress').classList.remove('hide');
@@ -1027,7 +1079,8 @@ function setRunning(on) {
   $('#domain').disabled = on;
   $('#noresult').classList.toggle('hide', on || !!S.result);
   $('#running-link').classList.toggle('hide', !on || !$('#t-result').classList.contains('hide'));
-  $('#status').textContent = '等待测试';
+  $('#status').textContent = on ? '正在测试' : S.result ? '已有结果' : '等待测试';
+  $('#status').classList.toggle('running', on);
 }
 let starting = false;
 let domainSave = Promise.resolve();
@@ -1064,18 +1117,20 @@ $('#go').onclick = async () => {
   if (starting || RUNNING) return;
   starting = true;
   $('#go').disabled = true;
+  $('#go span').textContent = '准备中…';
   try {
     await saveConfig(true);
     if (RUNNING) return;
     resetProgress();
     srcStatus = {};
-    await api('/api/run', { mode: $('#mode').value });
+    await api('/api/run', { mode: currentMode() });
     await load();
     syncProgress();
   } catch (e) {
     renderAlerts(e.message);
   } finally {
     starting = false;
+    $('#go span').textContent = '开始测试';
     $('#go').disabled = RUNNING;
   }
 };
@@ -1094,15 +1149,32 @@ function showPage(t) {
   window.scrollTo(0, 0);
 }
 for (const btn of $$('#tabs button, [data-page]')) {
-  btn.onclick = () => showPage(btn.dataset.t || btn.dataset.page);
+  btn.onclick = () => {
+    showPage(btn.dataset.t || btn.dataset.page);
+    if (btn.dataset.field) {
+      $(`#groups [data-group="${btn.dataset.group}"]`).click();
+      $('#c-' + btn.dataset.field).focus();
+    } else if (btn.dataset.page) {
+      $(`#tabs [data-t="${btn.dataset.page}"]`).focus({ preventScroll: true });
+    }
+  };
 }
 $('#running-link').onclick = () => showPage('result');
+$('#toggle-config').onclick = () => {
+  const hidden = $('#launch').classList.toggle('hide');
+  $('#toggle-config').setAttribute('aria-expanded', !hidden);
+  const label = hidden ? '展开配置' : '收起配置';
+  $('#toggle-config').setAttribute('aria-label', label);
+  $('#toggle-config span').textContent = label;
+  domainHelp(false);
+};
 for (const btn of $$('#groups button')) {
   btn.onclick = () => {
     for (const tab of $$('#groups button')) {
       tab.setAttribute('aria-pressed', tab === btn);
       $('#g-' + tab.dataset.group).parentElement.classList.toggle('hide', tab !== btn);
     }
+    if ($('#t-settings').getBoundingClientRect().top < 0) $('#t-settings').scrollIntoView();
   };
 }
 function domainHelp(open) {
@@ -1153,7 +1225,7 @@ function themeLabel() {
   const d = document.documentElement.dataset.theme;
   const label = d === 'dark' ? '切换浅色模式' : '切换深色模式';
   $('#theme').title = label;
-  $('#theme').setAttribute('aria-label', label);
+  $('#theme').setAttribute('aria-pressed', d === 'dark');
   return d;
 }
 $('#theme').onclick = () => {

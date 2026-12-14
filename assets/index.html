@@ -4,10 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>cfpick · Cloudflare 网络优选</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%232563eb' d='M10 34a10 10 0 0 1-3-19 13 13 0 0 1 25-1 10 10 0 0 1-2 20Z'/%3E%3Cpath fill='white' d='M24 7 11 23h8l-3 10 13-15h-8z'/%3E%3C/svg%3E"
-    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%23171717' d='M0 28 6 14h8L8 28zm11 0L21 5h8L19 28zm11 0 6-14h8l-6 14z'/%3E%3C/svg%3E" />
     <script>
       const theme = localStorage.getItem('cfpick-theme');
       document.documentElement.dataset.theme =
@@ -55,28 +52,24 @@
         <path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12v.1" />
       </symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
-      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
       <symbol id="i-download" viewBox="0 0 24 24">
         <path d="M12 2v13m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4" />
       </symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h12v12H9zM5 15H3V3h12v2" /></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" /></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6"/></symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M10 4v16" /></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4"/></symbol>
     </svg>
     <header>
       <div class="container navbar">
         <div class="brand">
-          <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
-            <defs>
-              <linearGradient id="blue" x2=".5" y2="1">
-                <stop stop-color="#4e9bff" />
-                <stop offset="1" stop-color="#205aff" />
-              </linearGradient>
-            </defs>
-            <path fill="url(#blue)" d="M10 34a10 10 0 0 1-3-19 13 13 0 0 1 25-1 10 10 0 0 1-2 20Z" />
-            <path fill="white" d="M24 7 11 23h8l-3 10 13-15h-8z" />
+          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+            <path fill="currentColor" d="M0 28 6 14h8L8 28zm11 0L21 5h8L19 28zm11 0 6-14h8l-6 14z"/>
           </svg>
           cfpick
-          <span id="ver"></span>
+          <small id="ver"></small>
         </div>
         <nav id="tabs" aria-label="主导航">
           <button data-t="result" aria-current="page">
@@ -101,7 +94,7 @@
             <svg class="icon refresh" aria-hidden="true"><use href="#i-refresh" /></svg>
             <span>检查更新</span>
           </button>
-          <button id="theme" class="ghost">
+          <button id="theme" class="ghost" aria-label="深色模式">
             <svg class="icon moon" aria-hidden="true"><use href="#i-moon" /></svg>
             <svg class="icon sun" aria-hidden="true"><use href="#i-sun" /></svg>
           </button>
@@ -116,57 +109,34 @@
       </button>
       <div id="alerts" role="alert"></div>
       <section id="t-result">
-        <div class="intro">
-          <svg class="atlas" viewBox="0 0 590 172" aria-hidden="true">
-            <defs>
-              <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse">
-                <circle cx="2.5" cy="2.5" r="1.55" fill="currentColor" />
-              </pattern>
-              <radialGradient id="fade">
-                <stop offset=".43" stop-color="white" />
-                <stop offset="1" stop-color="white" stop-opacity="0" />
-              </radialGradient>
-              <mask id="edges"><ellipse cx="295" cy="89" rx="324" ry="114" fill="url(#fade)" /></mask>
-              <g id="node" fill="#3278ff">
-                <circle r="14" opacity=".1" />
-                <circle r="9" opacity=".22" />
-                <circle r="5" stroke="white" stroke-width="2" />
-              </g>
-            </defs>
-            <g mask="url(#edges)">
-              <path
-                fill="url(#dots)"
-                d="M0 50l25-21 41-8 20 6 18-6 10-12 41-3 12 17-29 16 15 13 12-23 22 15 17 18-44 10-30 27 5 15-23-13-28-2-14-31-14-20-25 13-17-3z
-      M162 4l82-4-13 21-26 7-23 9z M117 108l19 6 16-2 29 17 20 5-15 23-20 9-21 25-9-24-18-16 8-27z
-      M234 69l17-12-3-10 14-7 5 11 14-9-14-6 23-20 17 10 13-7 28-1 28-14 47 2 18 9 46-5 15 9 43-1 40 16-28 12-15 22-9-16-24-6-16 12 5 9-10 17-25 2-9 20-16 5-12 18-18-26-12-4-20 29-14-32-18-3-19 17-18-22-10-2-28-21-17 3-8 13-15-9-18 5z
-      M234 81l37-6 26 11 17 4 10 21 16 1-20 22-1 13-24 27-13-1-10-31-10-16-29-4-16-16z
-      M333 151l8-17 3 13-8 12z M503 74l-8 19-11 4 15-21z M429 127l21 9 28-11 10 12 27 3 4 12-34-6-27 3-18-7z M476 166l30-18 18 6 13-8 13 28-36 15z"
-              />
-            </g>
-            <g stroke="#4384ff" stroke-width="1.35" fill="none">
-              <path opacity=".8" d="M104 79Q185 -9 281 61Q366 1 454 84" />
-              <path opacity=".55" d="M154 133Q189 63 281 61M281 61Q390 46 430 120M454 84Q501 61 527 120" />
-              <path
-                stroke-dasharray="4 4"
-                opacity=".64"
-                d="M104 79Q147 82 154 133M281 61Q341 69 377 108Q400 73 454 84M430 120Q477 91 527 120"
-              />
-            </g>
-            <use href="#node" x="104" y="79" />
-            <use href="#node" x="281" y="61" />
-            <use href="#node" x="454" y="84" />
-            <g fill="#609aff" stroke="white" stroke-width="1.5">
-              <circle cx="154" cy="133" r="4" />
-              <circle cx="377" cy="108" r="4" />
-              <circle cx="430" cy="120" r="4" />
-              <circle cx="527" cy="120" r="4" />
-            </g>
-          </svg>
+        <div class="page-h">
           <h1>Cloudflare 网络优选</h1>
-          <p>实测当前网络下的 IP 和域名，生成优选列表。</p>
+          <span class="status" role="status" id="status">加载中</span>
+          <div class="row right">
+            <button id="toggle-config" aria-expanded="true" aria-controls="launch" aria-label="收起配置">
+              <svg class="icon" aria-hidden="true"><use href="#i-panel" /></svg>
+              <span>收起配置</span>
+            </button>
+            <div class="launch-actions">
+              <button class="pri" id="go" disabled>
+                <svg class="icon play" aria-hidden="true"><use href="#i-play" /></svg>
+                <span>开始测试</span>
+              </button>
+              <button id="stop" class="hide danger">
+                <svg class="icon stop" aria-hidden="true"><use href="#i-stop" /></svg>
+                取消测试
+              </button>
+            </div>
+          </div>
         </div>
-        <div class="card launch">
-          <div class="controls">
+        <div class="workbench">
+          <div class="card launch" id="launch">
+            <div class="launch-head">
+              <h2><svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>测试配置</h2>
+              <button class="ghost" data-page="settings">
+                调整参数 <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg>
+              </button>
+            </div>
             <div class="f">
               <label for="domain">验证域名</label>
               <button class="help ghost" aria-expanded="false" aria-controls="domain-help" aria-label="验证域名说明">
@@ -179,7 +149,7 @@
                 <svg class="icon globe" aria-hidden="true"><use href="#i-globe" /></svg>
                 <input
                   id="domain"
-                  placeholder="如 edge.example.com"
+                  placeholder="speed.cloudflare.com"
                   aria-describedby="domain-help"
                   spellcheck="false"
                   autocapitalize="none"
@@ -187,317 +157,261 @@
                 />
               </div>
             </div>
-            <div class="f">
-              <label for="mode">测试模式</label>
-              <div class="field">
-                <svg class="icon gauge" aria-hidden="true"><use href="#i-gauge" /></svg>
-                <select id="mode">
-                  <option value="auto">自动（优先复测）</option>
-                  <option value="quick">日常复测</option>
-                  <option value="full">全量扫描</option>
-                </select>
-                <svg class="icon down" aria-hidden="true"><use href="#i-down" /></svg>
+            <fieldset id="mode" aria-describedby="mode-hint">
+              <legend>测试模式</legend>
+              <div class="modes">
+                <label><input type="radio" name="mode" value="auto" checked /><span>自动</span></label>
+                <label><input type="radio" name="mode" value="quick" /><span>日常复测</span></label>
+                <label><input type="radio" name="mode" value="full" /><span>全量扫描</span></label>
               </div>
-            </div>
+              <p id="mode-hint">首次全量扫描，之后优先复测。</p>
+            </fieldset>
             <div class="launch-summary">
-              <button class="ghost" data-page="sources">
-                <span><svg class="icon stack" aria-hidden="true"><use href="#i-stack" /></svg>已启用来源</span>
+              <button data-page="sources">
+                <span><svg class="icon" aria-hidden="true"><use href="#i-stack" /></svg>已启用来源</span>
                 <b id="source-count">—</b>
+                <svg class="icon next" aria-hidden="true"><use href="#i-next" /></svg>
               </button>
-              <span>
-                <span><svg class="icon port" aria-hidden="true"><use href="#i-port" /></svg>测试端口</span>
+              <button data-page="settings" data-field="ports" data-group="test">
+                <span><svg class="icon" aria-hidden="true"><use href="#i-port" /></svg>测试端口</span>
                 <b id="ports">—</b>
-              </span>
-              <span>
-                <span><svg class="icon target" aria-hidden="true"><use href="#i-target" /></svg>输出目标</span>
+                <svg class="icon next" aria-hidden="true"><use href="#i-next" /></svg>
+              </button>
+              <button data-page="settings" data-field="total" data-group="out">
+                <span><svg class="icon" aria-hidden="true"><use href="#i-target" /></svg>输出目标</span>
                 <b id="total">—</b>
-              </span>
-            </div>
-            <div class="launch-actions">
-              <button data-page="settings">
-                <svg class="icon sliders" aria-hidden="true"><use href="#i-sliders" /></svg>
-                调整参数
-              </button>
-              <button class="pri" id="go" disabled>
-                <svg class="icon play" aria-hidden="true"><use href="#i-play" /></svg>
-                开始测试
-              </button>
-              <button id="stop" class="hide danger">
-                <svg class="icon stop" aria-hidden="true"><use href="#i-stop" /></svg>
-                取消测试
+                <svg class="icon next" aria-hidden="true"><use href="#i-next" /></svg>
               </button>
             </div>
           </div>
-        </div>
-        <details id="progress" class="card hide">
-          <summary>
-            <span>
-              <svg class="icon pulse" aria-hidden="true"><use href="#i-pulse" /></svg>
-              <b id="progress-title">测试进度</b>
-            </span>
-            <span class="mute" id="run-net"></span>
-          </summary>
-          <div id="stages"></div>
-          <details open>
-            <summary>运行日志</summary>
-            <div id="log" role="log"></div>
-          </details>
-        </details>
-        <div id="noresult" class="card flush">
-          <div class="card-h">
-            <h2>
-              <svg class="icon chart" aria-hidden="true"><use href="#i-chart" /></svg>
-              优选结果
-            </h2>
-            <span class="status right" id="status" role="status">加载中</span>
-          </div>
-          <div class="empty">
-            <svg class="empty-art" viewBox="0 0 200 128" fill="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="layer" x2=".8" y2="1">
-                  <stop stop-color="#f7fbff" />
-                  <stop offset="1" stop-color="#c0d8ff" />
-                </linearGradient>
-                <linearGradient id="wall">
-                  <stop stop-color="#cde2ff" />
-                  <stop offset=".5" stop-color="#afceff" />
-                  <stop offset=".51" stop-color="#8db6fc" />
-                  <stop offset="1" stop-color="#649cfa" />
-                </linearGradient>
-                <g id="server" stroke-linejoin="round">
-                  <path d="M48 43h89v15q0 3-5 5L99 80q-6 3-13 0L53 63q-5-2-5-5z" fill="url(#wall)" stroke="#75a8fa" />
-                  <path
-                    d="M53 37l33-17q6-3 13 0l33 17q10 5 0 10L99 64q-6 3-13 0L53 47q-10-5 0-10z"
-                    fill="url(#layer)"
-                    stroke="#8cb6fc"
-                  />
-                  <path d="M58 56l12 6" stroke="#498aff" stroke-width="3" stroke-linecap="round" />
-                  <circle cx="80" cy="67" r="1.7" fill="#fff" />
-                </g>
-              </defs>
-              <ellipse cx="98" cy="100" rx="65" ry="15" fill="#4585fa" opacity=".09" />
-              <use href="#server" y="24" />
-              <use href="#server" y="-1" />
-              <path
-                d="M75 42h10l6-7 6 13 5-6h9"
-                stroke="#629cff"
-                stroke-width="3"
-                stroke-linejoin="round"
-                stroke-linecap="round"
-              />
-              <path d="M147 90l15 16" stroke="#2264e8" stroke-width="10" stroke-linecap="round" />
-              <circle cx="130" cy="75" r="22" fill="#eaf4ff" fill-opacity=".9" stroke="#367df6" stroke-width="6" />
-              <path d="M117 75q1-10 11-12" stroke="#fff" stroke-width="5" stroke-linecap="round" />
-              <path
-                d="M29 48v10m-5-5h10m118-35v12m-6-6h12M40 92v6m-3-3h6"
-                stroke="#84afff"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-              <g fill="#99c1ff">
-                <circle cx="51" cy="18" r="2.5" />
-                <circle cx="175" cy="65" r="3" />
-                <circle cx="18" cy="77" r="2" />
-              </g>
-            </svg>
-            <h3>暂无优选结果</h3>
-            <p>
-              点击「开始测试」获取优选列表。
-              <span>首次全量扫描需要几分钟。</span>
-            </p>
-          </div>
-        </div>
-        <div id="hasresult" class="hide">
-          <div class="page-h result-heading">
-            <h2>
-              <svg class="icon chart" aria-hidden="true"><use href="#i-chart" /></svg>
-              优选结果
-            </h2>
-            <span class="sub" id="netinfo"></span>
-            <span class="sub right" id="resmeta"></span>
-          </div>
-          <div class="kpis" id="kpis"></div>
-          <div class="card flush results">
-            <nav id="result-nav" class="subnav" aria-label="测试结果视图">
-              <button aria-controls="picked-panel" aria-pressed="true">
-                优选列表
-                <span id="listn"></span>
-              </button>
-              <button aria-controls="all-panel" aria-pressed="false">
-                全部结果
-                <span id="alln"></span>
-              </button>
-              <button aria-controls="colocard" aria-pressed="false">
-                机房分布
-                <span id="colon"></span>
-              </button>
-            </nav>
-            <div id="picked-panel">
+          <div class="workspace">
+            <details id="progress" class="card hide">
+              <summary>
+                <span>
+                  <svg class="icon pulse" aria-hidden="true"><use href="#i-pulse" /></svg>
+                  <b id="progress-title">测试进度</b>
+                </span>
+                <span class="mute" id="run-net"></span>
+              </summary>
+              <div id="stages"></div>
+              <details open>
+                <summary>运行日志</summary>
+                <div id="log" role="log"></div>
+              </details>
+            </details>
+            <div class="kpis" id="kpis"></div>
+            <div id="noresult" class="card flush">
               <div class="card-h">
-                <span class="row grow">
-                  <label
-                    class="row"
-                    style="gap: 6px"
-                    title="复制出来的每一行标注后面带上延迟和速度，如 #HK 45ms 12.3MB/s"
-                  >
-                    <input type="checkbox" id="metrics" />
-                    标注带延迟 / 速度
-                  </label>
-                  <select class="mobile-sort" id="pick-sort" aria-label="优选排序">
-                    <option disabled selected>排序</option>
-                  </select>
-                  <span class="seg right" id="view">
-                    <button data-v="table" aria-pressed="true">表格</button>
-                    <button data-v="text" aria-pressed="false">文本</button>
-                  </span>
-                  <a class="button" id="dltxt">
-                    <svg class="icon download" aria-hidden="true"><use href="#i-download" /></svg>
-                    TXT
-                  </a>
-                  <a class="button" id="dlcsv" title="导出全部结果，含未入选地址">
-                    <svg class="icon download" aria-hidden="true"><use href="#i-download" /></svg>
-                    CSV
-                  </a>
-                  <button id="copy" class="pri">
-                    <svg class="icon copy" aria-hidden="true"><use href="#i-copy" /></svg>
-                    <span>一键复制</span>
+                <h2><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg>优选结果</h2>
+                <button class="ghost right" data-page="history">
+                  历史记录 <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+                </button>
+              </div>
+              <div class="empty">
+                <div class="empty-mark" aria-hidden="true">
+                  <svg viewBox="0 0 106 76" fill="none" stroke="var(--edge)" stroke-width="1.2">
+                    <g transform="rotate(-10 53 38)">
+                      <rect x="17" y="13" width="69" height="46" rx="6" fill="var(--shade)" />
+                      <path d="M26 24h14m5 0h23" />
+                    </g>
+                    <rect x="19" y="20" width="70" height="46" rx="6" fill="var(--card)" />
+                    <path d="M19 33h70M28 26.5h.5m4 0h.5m4 0h.5" stroke-linecap="round" />
+                    <path d="M28 42h22M28 49h12M28 56h30" stroke-width="2.5" stroke-linecap="round" />
+                    <path d="m63 49 4 0 3-7 4 13 3-6h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <h3>暂无优选结果</h3>
+                <p>点击「开始测试」，查看筛选出的 IP 和域名。</p>
+              </div>
+            </div>
+            <div id="hasresult" class="hide">
+              <div class="result-heading">
+                <span class="sub" id="netinfo"></span>
+                <span class="sub right" id="resmeta"></span>
+              </div>
+              <div class="card flush results">
+                <nav id="result-nav" class="subnav" aria-label="测试结果视图">
+                  <button aria-controls="picked-panel" aria-pressed="true">
+                    优选列表
+                    <span id="listn"></span>
                   </button>
-                </span>
-              </div>
-              <div id="pickwrap">
-                <table id="pick">
-                  <thead>
-                    <tr>
-                      <th class="r">#</th>
-                      <th>地址</th>
-                      <th>标注</th>
-                      <th>类型</th>
-                      <th>机房</th>
-                      <th class="s r" data-k="latency_ms" title="点击排序，复制顺序跟着变">延迟</th>
-                      <th class="s r" data-k="jitter_ms">抖动</th>
-                      <th class="s r" data-k="speed_mbps">速度</th>
-                      <th class="s r" data-k="score">评分</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
-              </div>
-              <div id="textwrap" class="hide" style="padding: 12px 16px">
-                <textarea id="list" aria-label="优选列表文本" rows="14" readonly spellcheck="false"></textarea>
-              </div>
-              <div class="pager" id="pick-pages"></div>
-              <div class="card-f" id="listhint"></div>
-            </div>
-            <div id="colocard" class="hide">
-              <div class="card-h">
-                <span class="mute">点击蓝点或列表选择机房，下次测试生效。机房位置为近似值。</span>
-                <div class="row right">
-                  <input
-                    type="search"
-                    id="colo-query"
-                    aria-label="搜索机房、城市或地区"
-                    placeholder="搜索机房、城市或地区"
-                  />
-                  <select id="colo-sort" aria-label="机房排序">
-                    <option value="count">可用 IP 从多到少</option>
-                    <option value="latency">最低延迟从低到高</option>
-                  </select>
-                </div>
-              </div>
-              <div class="row" id="regnow"></div>
-              <div class="geo-layout">
-                <div class="map-box">
-                  <div class="world" id="geo-viewport" role="group" aria-label="全球机房地图">
-                    <div class="map-plane">
-                      <svg class="geography" viewBox="0 0 1080 511" preserveAspectRatio="none" aria-hidden="true">
-                        <g id="land" fill-rule="evenodd"></g>
-                      </svg>
-                      <div id="markers"></div>
-                    </div>
-                    <div class="map-actions">
-                      <button title="放大地图" aria-label="放大地图" id="geo-in">+</button>
-                      <button title="缩小地图" aria-label="缩小地图" id="geo-out">−</button>
-                      <button title="重置地图" aria-label="重置地图" id="geo-reset">
-                        <svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>
+                  <button aria-controls="all-panel" aria-pressed="false">
+                    全部结果
+                    <span id="alln"></span>
+                  </button>
+                  <button aria-controls="colocard" aria-pressed="false">
+                    机房分布
+                    <span id="colon"></span>
+                  </button>
+                </nav>
+                <div id="picked-panel">
+                  <div class="card-h">
+                    <span class="row grow">
+                      <label
+                        class="row"
+                        style="gap: 6px"
+                        title="复制出来的每一行标注后面带上延迟和速度，如 #HK 45ms 12.3MB/s"
+                      >
+                        <input type="checkbox" id="metrics" />
+                        标注带延迟 / 速度
+                      </label>
+                      <select class="mobile-sort" id="pick-sort" aria-label="优选排序">
+                        <option disabled selected>排序</option>
+                      </select>
+                      <span class="seg right" id="view">
+                        <button data-v="table" aria-pressed="true">表格</button>
+                        <button data-v="text" aria-pressed="false">文本</button>
+                      </span>
+                      <a class="button" id="dltxt">
+                        <svg class="icon download" aria-hidden="true"><use href="#i-download" /></svg>
+                        TXT
+                      </a>
+                      <a class="button" id="dlcsv" title="导出全部结果，含未入选地址">
+                        <svg class="icon download" aria-hidden="true"><use href="#i-download" /></svg>
+                        CSV
+                      </a>
+                      <button id="copy" class="pri">
+                        <svg class="icon copy" aria-hidden="true"><use href="#i-copy" /></svg>
+                        <span>复制全部</span><span class="copy-short">复制全部</span>
                       </button>
-                    </div>
-                    <div id="geo-tip" class="hide" role="tooltip"></div>
-                    <span id="geo-status" role="status">正在加载地图…</span>
+                    </span>
                   </div>
-                  <div class="map-key">
-                    <div id="latency-key"></div>
-                    <div>
-                      <b>机房可用 IP</b>
-                      少
-                      <i></i>
-                      <i></i>
-                      <i></i>
-                      多
+                  <div id="pickwrap">
+                    <table id="pick">
+                      <thead>
+                        <tr>
+                          <th class="r">#</th>
+                          <th>地址</th>
+                          <th>标注</th>
+                          <th>类型</th>
+                          <th>机房</th>
+                          <th class="s r" data-k="latency_ms" title="点击排序，复制顺序跟着变">延迟</th>
+                          <th class="s r" data-k="jitter_ms">抖动</th>
+                          <th class="s r" data-k="speed_mbps">速度</th>
+                          <th class="s r" data-k="score">评分</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody></tbody>
+                    </table>
+                  </div>
+                  <div id="textwrap" class="hide" style="padding: 12px 16px">
+                    <textarea id="list" aria-label="优选列表文本" rows="14" readonly spellcheck="false"></textarea>
+                  </div>
+                  <div class="pager" id="pick-pages"></div>
+                  <div class="card-f" id="listhint"></div>
+                </div>
+                <div id="colocard" class="hide">
+                  <div class="card-h">
+                    <span class="mute">点击地图标记或列表选择机房，下次测试生效。机房位置为近似值。</span>
+                    <div class="row right">
+                      <input
+                        type="search"
+                        id="colo-query"
+                        aria-label="搜索机房、城市或地区"
+                        placeholder="搜索机房、城市或地区"
+                      />
+                      <select id="colo-sort" aria-label="机房排序">
+                        <option value="count">可用 IP 从多到少</option>
+                        <option value="latency">最低延迟从低到高</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="row" id="regnow"></div>
+                  <div class="geo-layout">
+                    <div class="map-box">
+                      <div class="world" id="geo-viewport" role="group" aria-label="全球机房地图">
+                        <div class="map-plane">
+                          <svg class="geography" viewBox="0 0 1080 511" preserveAspectRatio="none" aria-hidden="true">
+                            <g id="land" fill-rule="evenodd"></g>
+                          </svg>
+                          <div id="markers"></div>
+                        </div>
+                        <div class="map-actions">
+                          <button title="放大地图" aria-label="放大地图" id="geo-in">+</button>
+                          <button title="缩小地图" aria-label="缩小地图" id="geo-out">−</button>
+                          <button title="重置地图" aria-label="重置地图" id="geo-reset">
+                            <svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>
+                          </button>
+                        </div>
+                        <div id="geo-tip" class="hide" role="tooltip"></div>
+                        <span id="geo-status" role="status">正在加载地图…</span>
+                      </div>
+                      <div class="map-key">
+                        <div id="latency-key"></div>
+                        <div>
+                          <b>机房可用 IP</b>
+                          少
+                          <i></i>
+                          <i></i>
+                          <i></i>
+                          多
+                        </div>
+                      </div>
+                    </div>
+                    <div class="geo-index">
+                      <div class="colo-scroll" id="colo-scroll" role="region" aria-label="机房列表" tabindex="0">
+                        <div class="colo-row colo-axis">
+                          <span>机房</span>
+                          <span>可用 IP</span>
+                          <span>最低延迟</span>
+                        </div>
+                        <div id="colos"></div>
+                      </div>
                     </div>
                   </div>
                 </div>
-                <div class="geo-index">
-                  <div class="colo-scroll" id="colo-scroll" role="region" aria-label="机房列表" tabindex="0">
-                    <div class="colo-row colo-axis">
-                      <span>机房</span>
-                      <span>可用 IP</span>
-                      <span>最低延迟</span>
-                    </div>
-                    <div id="colos"></div>
+                <div class="hide" id="all-panel">
+                  <div class="card-h">
+                    <span class="mute" id="rown" role="status"></span>
+                    <span class="row right">
+                      <input id="q" aria-label="筛选地址、地区或来源" type="search" placeholder="筛选地址、地区或来源" />
+                      <select class="mobile-sort" id="tbl-sort" aria-label="结果排序">
+                        <option disabled selected>排序</option>
+                      </select>
+                      <select id="fkind" aria-label="类型">
+                        <option value="">全部类型</option>
+                        <option value="ip">官方段内 IP</option>
+                        <option value="proxy">反代 IP</option>
+                        <option value="domain">优选域名</option>
+                      </select>
+                      <select id="fcc" aria-label="地区">
+                        <option value="">全部地区</option>
+                      </select>
+                      <label class="row" style="gap: 5px" title="取消后还会显示没达标的，以及可用但没进决赛的地址">
+                        <input type="checkbox" id="fstable" checked />
+                        只看达标
+                      </label>
+                    </span>
                   </div>
+                  <div class="scroll">
+                    <table id="tbl">
+                      <thead>
+                        <tr>
+                          <th>状态</th>
+                          <th class="s" data-k="address">地址</th>
+                          <th class="s" data-k="label">标注</th>
+                          <th class="s" data-k="kind">类型</th>
+                          <th class="s" data-k="colo">机房</th>
+                          <th class="s r" data-k="latency_ms">延迟</th>
+                          <th class="s r" data-k="loss" title="TCP 握手失败次数占比，不是 ICMP 丢包率">失败率</th>
+                          <th class="s r" data-k="jitter_ms" title="决赛复测里各次握手延迟的波动">抖动</th>
+                          <th class="s r" data-k="http_ms" title="TCP / TLS 建连到收到完整 HTTP 响应头的耗时">
+                            HTTP 耗时
+                          </th>
+                          <th class="s r" data-k="speed_mbps">速度</th>
+                          <th class="s r" data-k="score">评分</th>
+                          <th class="s r" data-k="streak" title="连续多少次测试都达标">连续达标</th>
+                          <th class="r">详情</th>
+                        </tr>
+                      </thead>
+                      <tbody></tbody>
+                    </table>
+                  </div>
+                  <div class="pager" id="all-pages"></div>
+                  <div class="card-f"><div class="stat" id="stats"></div></div>
                 </div>
               </div>
-            </div>
-            <div class="hide" id="all-panel">
-              <div class="card-h">
-                <span class="mute" id="rown" role="status"></span>
-                <span class="row right">
-                  <input id="q" aria-label="筛选地址、地区或来源" type="search" placeholder="筛选地址、地区或来源" />
-                  <select class="mobile-sort" id="tbl-sort" aria-label="结果排序">
-                    <option disabled selected>排序</option>
-                  </select>
-                  <select id="fkind" aria-label="类型">
-                    <option value="">全部类型</option>
-                    <option value="ip">官方段内 IP</option>
-                    <option value="proxy">反代 IP</option>
-                    <option value="domain">优选域名</option>
-                  </select>
-                  <select id="fcc" aria-label="地区">
-                    <option value="">全部地区</option>
-                  </select>
-                  <label class="row" style="gap: 5px" title="取消后还会显示没达标的，以及可用但没进决赛的地址">
-                    <input type="checkbox" id="fstable" checked />
-                    只看达标
-                  </label>
-                </span>
-              </div>
-              <div>
-                <table id="tbl">
-                  <thead>
-                    <tr>
-                      <th>状态</th>
-                      <th class="s" data-k="address">地址</th>
-                      <th class="s" data-k="label">标注</th>
-                      <th class="s" data-k="kind">类型</th>
-                      <th class="s" data-k="colo">机房</th>
-                      <th class="s r" data-k="latency_ms">延迟</th>
-                      <th class="s r" data-k="loss" title="TCP 握手失败次数占比，不是 ICMP 丢包率">失败率</th>
-                      <th class="s r" data-k="jitter_ms" title="决赛复测里各次握手延迟的波动">抖动</th>
-                      <th class="s r" data-k="http_ms" title="TCP / TLS 建连到收到完整 HTTP 响应头的耗时">
-                        HTTP 耗时
-                      </th>
-                      <th class="s r" data-k="speed_mbps">速度</th>
-                      <th class="s r" data-k="score">评分</th>
-                      <th class="s r" data-k="streak" title="连续多少次测试都达标">连续达标</th>
-                      <th class="r">详情</th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
-              </div>
-              <div class="pager" id="all-pages"></div>
-              <div class="card-f"><div class="stat" id="stats"></div></div>
             </div>
           </div>
         </div>
@@ -517,16 +431,19 @@
           </span>
         </div>
         <div class="card flush source-panel">
-          <div class="source-family-bar">
+          <div class="source-toolbar">
             <div class="seg" id="source-families" role="group" aria-label="来源协议">
               <button data-family="ipv4" aria-pressed="true">IPv4 / 通用 <span></span></button>
               <button data-family="ipv6" aria-pressed="false">IPv6 <span></span></button>
               <button data-family="" aria-pressed="false">全部协议 <span></span></button>
             </div>
+            <nav id="source-categories" class="subnav" aria-label="来源类别"></nav>
           </div>
-          <nav id="source-categories" class="subnav" aria-label="来源类别"></nav>
           <div class="card-h filters">
-            <input type="search" id="src-query" aria-label="搜索来源" placeholder="搜索名称、网址或内容" />
+            <div class="field" id="source-search">
+              <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <input type="search" id="src-query" aria-label="搜索来源名称、网址或内容" placeholder="搜索来源" />
+            </div>
             <select id="src-enabled" aria-label="启用状态">
               <option value="">全部状态</option>
               <option value="true">已启用</option>
@@ -537,12 +454,15 @@
               <input type="checkbox" id="src-page-select" />
               全选本页
             </label>
-            <div class="row hide" id="batch">
-              <span id="selected-count"></span>
+            <div class="row hide" id="batch" role="group" aria-label="批量操作">
+              <span id="selected-count" role="status"></span>
               <button class="sm" id="batch-on">批量启用</button>
               <button class="sm" id="batch-off">批量停用</button>
               <button class="sm ghost" id="batch-clear">取消选择</button>
             </div>
+          </div>
+          <div class="source-head" aria-hidden="true">
+            <span>来源名称与地址</span><span>类别</span><span>缓存</span><span>状态</span><span>启用</span>
           </div>
           <div id="source-grid"></div>
           <div class="pager" id="src-pages"></div>
@@ -569,6 +489,7 @@
         <div class="page-h">
           <h1>参数设置</h1>
           <span class="sub" id="datadir"></span>
+          <span id="unsaved" class="hide" role="status">未保存</span>
           <span class="row right">
             <button id="cfgreset">恢复默认</button>
             <button class="pri" id="cfgsave">
@@ -577,11 +498,11 @@
             </button>
           </span>
         </div>
-        <nav class="seg" id="groups" aria-label="参数分组">
-          <button data-group="out" aria-pressed="true">输出规则</button>
-          <button data-group="test" aria-pressed="false">测试选项</button>
-          <button data-group="score" aria-pressed="false">评分权重</button>
-          <button data-group="repeat" aria-pressed="false">重复运行</button>
+        <nav id="groups" aria-label="参数分组">
+          <button data-group="out" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-target" /></svg>输出规则</button>
+          <button data-group="test" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-gauge" /></svg>测试选项</button>
+          <button data-group="score" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg>评分权重</button>
+          <button data-group="repeat" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>重复运行</button>
         </nav>
         <div class="card">
           <h3>输出规则</h3>
@@ -594,7 +515,7 @@
         <div class="card hide">
           <h3>评分权重</h3>
           <div class="mute" style="margin-bottom: 10px">
-            五项按权重加权成综合评分，数字越大越看重；填 0 表示不看这一项。没轮到测速的地址按已测地址的中位速度算。
+            五项按权重加权评分，数字越大越看重，填 0 表示不看这一项。开启测速后，只有测速成功且达到速度下限的地址才能入选。
           </div>
           <div class="grid" id="g-score"></div>
         </div>
@@ -638,7 +559,7 @@
         </div>
         <div class="card">
           <div class="row">
-            <h3 style="margin: 0">走势</h3>
+            <h2>测试趋势</h2>
             <span class="mute" id="trendname"></span>
           </div>
           <div id="trend"></div>

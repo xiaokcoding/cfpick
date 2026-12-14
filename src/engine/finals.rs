@@ -143,9 +143,7 @@ const BACKFILL_MIN: usize = 20;
 const BACKFILL_ROUNDS: usize = 6;
 
 /// 决赛里达标的 IP 不够输出条数时，从「可用但没进决赛」的地址里按延迟继续取、复测，直到够数或取完。
-/// 返回有没有补进新的地址。
-pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<bool> {
-    let mut added = false;
+pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<()> {
     // 只数输出时真正占得上名额的：去掉域名名额，按输出的反代 / 地区 / 同段上限算
     let ip_cfg = crate::config::Config {
         domain_count: 0,
@@ -157,9 +155,7 @@ pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<boo
         let mut per_cc: HashMap<String, usize> = HashMap::new();
         let mut per_seg: HashMap<String, usize> = HashMap::new();
         let mut proxies = 0usize;
-        let mut confirmed = 0usize;
         for r in fi.rows[..fi.n_ip].iter().filter(|r| r.stable) {
-            confirmed += 1;
             proxies += r.proxy as usize;
             *per_cc.entry(r.cc.clone()).or_default() += 1;
             *per_seg.entry(seg_of(r.ip)).or_default() += 1;
@@ -167,8 +163,7 @@ pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<boo
         let dom_ok = fi.rows[fi.n_ip..].iter().filter(|r| r.stable).count();
         let need = total.saturating_sub(dom_ok.min(domains));
         let stable = crate::output::select(&fi.rows[..fi.n_ip], &ip_cfg).len();
-        // 一个都没达标多半是域名或网络的问题，补测也没用
-        if confirmed == 0 || stable >= need || fi.rest.is_empty() {
+        if stable >= need || fi.rest.is_empty() {
             break;
         }
         // 多取一半，抵掉复测不过的
@@ -203,10 +198,11 @@ pub(super) async fn backfill(cx: &mut Ctx<'_>, fi: &mut Finalists) -> Result<boo
         cx.stats.finalists += batch.len();
         let n = batch.len();
         fi.rows.splice(fi.n_ip..fi.n_ip, batch);
+        let batch = fi.n_ip..fi.n_ip + n;
         fi.n_ip += n;
-        added = true;
+        super::speed::run(cx, &mut fi.rows, fi.n_ip, Some(batch)).await?;
     }
-    Ok(added)
+    Ok(())
 }
 
 /// 阶段 5：决赛复测。多轮 TCP 每一轮都达标才算稳定，再多做几次 HTTPS；填了域名时验证节点握手。

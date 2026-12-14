@@ -65,8 +65,8 @@ pub(super) async fn prepare<'a>(
             Err(e) => warnings.push(format!("测速地址 {u} 无效：{e}")),
         }
     }
-    if speed_urls.is_empty() {
-        warnings.push("没有可用的测速地址，本次不测速。".into());
+    if cfg.speed_enabled() && speed_urls.is_empty() {
+        bail!("没有可用的测速地址，请检查测速配置。");
     }
     if let Err(e) = crate::sources::check_fetch_proxy(&cfg) {
         bail!("{e}");

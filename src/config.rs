@@ -45,11 +45,11 @@ pub struct Config {
     pub min_latency_ms: f64,
     /// TCP 握手失败率上限（0~1）。
     pub max_loss: f64,
-    /// 速度下限（MB/s），0 表示不限。
+    /// 速度下限（MB/s）。与测速数量同时为 0 时关闭测速。
     pub min_speed_mbps: f64,
     /// 指定地区：国家/地区代码（HK、JP）或机房代码（HKG、NRT），空表示不限。
     pub regions: Vec<String>,
-    /// 测速数量（前 N 名）。
+    /// 全量模式首批测速 IP 数量，名额不足时继续补测。
     pub speed_count: usize,
     /// 测速地址。
     pub speed_url: String,
@@ -121,7 +121,7 @@ impl Default for Config {
             max_latency_ms: 500.0,
             min_latency_ms: 0.0,
             max_loss: 0.25,
-            min_speed_mbps: 0.0,
+            min_speed_mbps: 5.0,
             regions: vec![],
             speed_count: 100,
             speed_url: "https://speed.cloudflare.com/__down?bytes=25000000".into(),
@@ -163,6 +163,10 @@ impl Default for Config {
 impl Config {
     pub(crate) fn domain_slots(&self) -> usize {
         limit(self.domain_count).min(self.total)
+    }
+
+    pub fn speed_enabled(&self) -> bool {
+        self.speed_count > 0 || self.min_speed_mbps > 0.0
     }
 
     pub fn sanitize(&mut self) {
