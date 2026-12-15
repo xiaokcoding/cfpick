@@ -65,6 +65,34 @@ pub fn recheck_days(f: u8, max_days: u64) -> u64 {
     }
 }
 
+/// 每个网络保留多少次完整历史结果（不含当前最近一次）。
+pub const MAX_HISTORY: usize = 30;
+
+/// 历史记录的概况。完整结果另存在 `networks/history/<网络>/<started>.json`。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunMeta {
+    pub started: u64,
+    #[serde(default)]
+    pub mode: crate::model::RunMode,
+    pub stable: usize,
+    #[serde(default)]
+    pub rows: usize,
+    #[serde(default)]
+    pub secs: f64,
+}
+
+impl RunMeta {
+    pub fn from_result(r: &RunResult) -> Self {
+        Self {
+            started: r.started,
+            mode: r.mode,
+            stable: r.rows.iter().filter(|x| x.stable).count(),
+            rows: r.rows.len(),
+            secs: r.secs,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct NetState {
     pub network: NetInfo,
@@ -93,13 +121,15 @@ pub struct NetState {
     /// 每次运行的概况，画走势图用。
     #[serde(default)]
     pub runs: Vec<crate::model::RunPoint>,
+    /// 已归档的历史运行（不含 `last`，按时间升序）。
+    #[serde(default)]
+    pub history: Vec<RunMeta>,
 }
 
 impl NetState {
-    pub fn path(dir: &DataDir, id: &str) -> std::path::PathBuf {
-        // 非 ASCII 的名字按码点转写，不同的名字不会落到同一个文件
-        let safe: String = id
-            .chars()
+    /// 非 ASCII 的名字按码点转写，不同的名字不会落到同一个文件
+    fn safe_id(id: &str) -> String {
+        id.chars()
             .map(|c| {
                 if c.is_ascii_alphanumeric() || c == '-' {
                     c.to_string()
@@ -107,8 +137,57 @@ impl NetState {
                     format!("_{:x}_", c as u32)
                 }
             })
-            .collect();
-        dir.path().join("networks").join(format!("{safe}.json"))
+            .collect()
+    }
+    pub fn path(dir: &DataDir, id: &str) -> std::path::PathBuf {
+        dir.path()
+            .join("networks")
+            .join(format!("{}.json", Self::safe_id(id)))
+    }
+    pub fn history_path(dir: &DataDir, id: &str, started: u64) -> std::path::PathBuf {
+        dir.path()
+            .join("networks")
+            .join("history")
+            .join(Self::safe_id(id))
+            .join(format!("{started}.json"))
+    }
+    /// 把当前的 `last` 归档到历史目录，随后调用方再用新结果覆盖 `last`。
+    pub fn archive_last(&mut self, dir: &DataDir, next_started: u64) -> Result<()> {
+        let meta = match self.last.as_ref() {
+            Some(prev) => {
+                if prev.started == next_started
+                    || self.history.iter().any(|h| h.started == prev.started)
+                {
+                    return Ok(());
+                }
+                let path = Self::history_path(dir, &self.network.id, prev.started);
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                write_atomic(&path, &serde_json::to_vec(prev)?)?;
+                RunMeta::from_result(prev)
+            }
+            None => return Ok(()),
+        };
+        self.history.push(meta);
+        self.history.sort_by_key(|h| h.started);
+        if self.history.len() > MAX_HISTORY {
+            let extra = self.history.len() - MAX_HISTORY;
+            let removed: Vec<RunMeta> = self.history.drain(..extra).collect();
+            for m in removed {
+                let _ = std::fs::remove_file(Self::history_path(dir, &self.network.id, m.started));
+            }
+        }
+        Ok(())
+    }
+    /// 读取某次运行的完整结果；`started` 等于当前 `last` 时直接用内存里的。
+    pub fn load_result(&self, dir: &DataDir, started: u64) -> Option<RunResult> {
+        if let Some(l) = &self.last {
+            if l.started == started {
+                return Some(l.clone());
+            }
+        }
+        read_json(&Self::history_path(dir, &self.network.id, started))
     }
     pub fn load(dir: &DataDir, net: &NetInfo) -> Self {
         let mut s: NetState = read_json(&Self::path(dir, &net.id)).unwrap_or_default();

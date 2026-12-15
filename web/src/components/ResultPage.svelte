@@ -22,6 +22,10 @@
       ? `${pickedCount} 条 · ${store.ago(result.started)} · ${result.mode === 'full' ? '全量扫描' : '日常复测'}`
       : '',
   );
+
+  function fullTime(ts: number): string {
+    return new Date(ts * 1000).toLocaleString('zh-CN', { hour12: false });
+  }
 </script>
 
 <div class="result-page" class:has-result={!!result}>
@@ -40,6 +44,19 @@
       {/if}
     </div>
   </div>
+
+  {#if store.viewRun != null && result}
+    <div class="history-view-banner">
+      <span>
+        正在查看历史结果 · {store.ago(result.started)}（{fullTime(result.started)}） · {result.mode === 'full'
+          ? '全量扫描'
+          : '日常复测'}
+      </span>
+      <button type="button" class="btn sm" onclick={() => store.viewNetwork(result.network.id)}>
+        返回最新结果
+      </button>
+    </div>
+  {/if}
 
   <Alerts />
   <ResultBand />

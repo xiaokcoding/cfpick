@@ -23,11 +23,17 @@ export function eventsUrl(): string {
   return '/api/events' + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : '');
 }
 
-export function exportUrl(format: 'txt' | 'csv', all: boolean, network: string | null): string {
+export function exportUrl(
+  format: 'txt' | 'csv',
+  all: boolean,
+  network: string | null,
+  run: number | null = null,
+): string {
   const q = new URLSearchParams();
   q.set('format', format);
   if (all) q.set('all', '1');
   if (network) q.set('network', network);
+  if (run != null) q.set('run', String(run));
   if (TOKEN) q.set('token', TOKEN);
   return '/api/export?' + q.toString();
 }

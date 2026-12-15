@@ -100,6 +100,7 @@ pub(super) fn finish(cx: Ctx<'_>, fi: Finalists, colos: Vec<ColoStat>) -> Result
         let sp: Vec<f64> = picked.iter().filter_map(|r| r.speed_mbps).collect();
         state.runs.push(RunPoint {
             t,
+            started,
             mode,
             stable: stable_n,
             avg_ms: picked.iter().map(|r| r.latency_ms).sum::<f64>() / n,
@@ -128,6 +129,8 @@ pub(super) fn finish(cx: Ctx<'_>, fi: Finalists, colos: Vec<ColoStat>) -> Result
         sources: fetched.iter().map(|f| f.status.clone()).collect(),
         colos,
     };
+    // 保留上一次的完整结果，再写入本次的最新结果
+    state.archive_last(dir, started)?;
     state.last = Some(result.clone());
     state.save(dir)?;
     rep.info(format!(

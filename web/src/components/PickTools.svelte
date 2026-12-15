@@ -75,12 +75,12 @@
     <button type="button" aria-pressed={!store.showText} onclick={() => (store.showText = false)}>表格</button>
     <button type="button" aria-pressed={store.showText} onclick={() => (store.showText = true)}>文本</button>
   </div>
-  <a class="btn sm" href={exportUrl('txt', false, store.viewNet)} download>
+  <a class="btn sm" href={exportUrl('txt', false, store.viewNet, store.viewRun)} download>
     <Icon name="download" size={14} />TXT
   </a>
   <a
     class="btn sm"
-    href={exportUrl('csv', true, store.viewNet)}
+    href={exportUrl('csv', true, store.viewNet, store.viewRun)}
     title="导出全部结果，含未入选地址"
     download
   >

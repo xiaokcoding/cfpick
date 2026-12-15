@@ -612,6 +612,21 @@ select.input {
   overflow-wrap: anywhere;
 }
 
+.history-view-banner {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  color: var(--text);
+  font-size: 13.5px;
+}
+
 .wrap {
   max-width: 1480px;
   margin: 0 auto;
@@ -2814,48 +2829,171 @@ dialog {
 
 /* ── History page ── */
 .history-card {
-  overflow: hidden;
+  padding: 16px 17px 8px;
   margin-bottom: 16px;
+  overflow: hidden;
 }
 
-.hist-table th {
-  padding: 0 15px;
+.history-card.is-trend {
+  border-top-color: var(--accent);
 }
 
-.hist-table td {
-  padding: 0 15px;
-  height: 54px;
+.net-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
 }
 
-.hist-table td b {
+.net-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.net-title h2 {
+  font-size: 19px;
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .net-id {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--faint);
-  margin-left: 6px;
 }
 
-.hist-table tr.is-current {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
+.net-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.net-meta b {
+  color: var(--text);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.net-meta .chip {
+  margin-left: 4px;
 }
 
 .hist-actions {
-  display: flex;
-  gap: 5px;
-  justify-content: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 .hist-actions .btn {
+  height: 29px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.hist-actions .btn.trend-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.records-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+
+.records-head b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.records-head small {
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+.hist-record-table th,
+.hist-record-table td {
+  padding: 0 10px;
+}
+
+.hist-record-table td {
+  height: 44px;
+}
+
+.hist-record-table th:first-child,
+.hist-record-table td:first-child {
+  padding-left: 0;
+}
+
+.hist-record-table th:last-child,
+.hist-record-table td:last-child {
+  padding-right: 0;
+}
+
+.hist-record-table tr.is-current {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.record-time {
+  margin-left: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.record-latest {
+  margin-left: 6px;
+  padding: 1px 5px;
+  font-size: 11px;
+  vertical-align: 1px;
+}
+
+.record-actions-cell {
+  text-align: right;
+  width: 1%;
+  white-space: nowrap;
+}
+
+.record-actions-cell .btn {
+  min-width: 78px;
   height: 27px;
   padding: 0 8px;
   font-size: 13px;
 }
 
+.record-legacy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 78px;
+  height: 27px;
+  padding: 0 8px;
+  border: 1px dashed var(--line2);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: help;
+  box-sizing: border-box;
+}
+
 .trend-card {
   padding: 16px 17px;
+  scroll-margin-top: 84px;
 }
 
 .charts-grid {
@@ -3368,8 +3506,8 @@ body:has(dialog[open]) {
     justify-content: center;
   }
 
-  .hist-table {
-    min-width: 640px;
+  .hist-record-table {
+    min-width: 560px;
   }
 
   .stage-row {
@@ -3464,10 +3602,6 @@ body:has(dialog[open]) {
 
   .map-dialog-tools .field-search input {
     width: 100%;
-  }
-
-  .hist-actions {
-    flex-wrap: wrap;
   }
 }
 

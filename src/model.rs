@@ -347,6 +347,9 @@ pub struct ColoStat {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RunPoint {
     pub t: u64,
+    /// 对应 RunResult.started；旧版本没有这个字段，分享时用 0 占位。
+    #[serde(default)]
+    pub started: u64,
     #[serde(default)]
     pub mode: RunMode,
     pub stable: usize,

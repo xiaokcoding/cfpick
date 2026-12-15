@@ -130,12 +130,22 @@ export interface ColoStat {
 
 export interface RunPoint {
   t: number;
+  started?: number;
   mode: RunMode;
   stable: number;
   avg_ms: number;
   best_ms: number;
   avg_speed: number | null;
   secs: number;
+}
+
+export interface HistoryItem {
+  started: number;
+  mode: RunMode;
+  stable: number;
+  rows: number;
+  secs: number;
+  available: boolean;
 }
 
 export interface NetworkSummary {
@@ -148,6 +158,7 @@ export interface NetworkSummary {
   segs: number;
   good: number;
   runs: RunPoint[];
+  history: HistoryItem[];
 }
 
 export interface Source {

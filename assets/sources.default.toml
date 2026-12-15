@@ -463,20 +463,6 @@ url = "https://raw.githubusercontent.com/svip-s/cloudflare_ip/main/full_ips.txt"
 ttl_hours = 6
 
 [[source]]
-name = "skfoa-cf"
-since = 3
-category = "proxy"
-url = "https://raw.githubusercontent.com/skfoa/tg-proxy-fetcher/main/data/cf_ips.txt"
-ttl_hours = 6
-
-[[source]]
-name = "skfoa-proxyip"
-since = 3
-category = "proxy"
-url = "https://raw.githubusercontent.com/skfoa/tg-proxy-fetcher/main/data/proxyip.txt"
-ttl_hours = 6
-
-[[source]]
 name = "YiMing918-extra"
 since = 5
 category = "third"
@@ -1307,4 +1293,376 @@ since = 5
 category = "domain"
 label = "csiman优选"
 url = "https://raw.githubusercontent.com/csiman/i-love-this-IP/main/cfip.txt"
+ttl_hours = 24
+
+# ───────────── 新增来源（schema 9） ─────────────
+# 以下在网络上检索到的公开 Cloudflare 优选数据源，涵盖第三方优选、
+# IPv6、反代 IP 与优选域名；各源格式均由抓取逻辑自动解析，失效会自动退回缓存。
+
+[[source]]
+name = "sanzang-bestcf"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/sanzang-tango/best-cf-ip/main/best-cf-ipv4.txt"
+ttl_hours = 6
+
+[[source]]
+name = "cdngogo-bestip"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/cdngogo/CFbestip/main/full_ips.txt"
+ttl_hours = 6
+
+[[source]]
+name = "czctip-full"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/weifengjia/czctip/main/full_ips.txt"
+ttl_hours = 2
+
+[[source]]
+name = "cf-ip-auto"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/gg1403506865-cyber/cf-ip-auto/main/ip.txt"
+ttl_hours = 24
+
+[[source]]
+name = "jinshengchan-preferred"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/jinshengchan/cf-ips/main/preferred.txt"
+ttl_hours = 12
+
+[[source]]
+name = "swain-cf-best"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/swain0708-sketch/cf-best/main/best.txt"
+ttl_hours = 12
+
+[[source]]
+name = "xingping-cf"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/xingpingcn/enhanced-FaaS-in-China/main/Cf.json"
+ttl_hours = 12
+
+[[source]]
+name = "cfedge-v4"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/lucas8864/cfedge-collector/main/data/ip/ipv4.txt"
+ttl_hours = 6
+
+[[source]]
+name = "qjt-cfcdn-v4"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/qjt0409/CFcdn/main/ipv4.txt"
+ttl_hours = 6
+
+[[source]]
+name = "meishero-HK"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/meishero/filtercfipforcmliu/main/ip_filter_result_443_HK.txt"
+ttl_hours = 24
+
+[[source]]
+name = "meishero-JP"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/meishero/filtercfipforcmliu/main/ip_filter_result_443_JP.txt"
+ttl_hours = 24
+
+[[source]]
+name = "meishero-SG"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/meishero/filtercfipforcmliu/main/ip_filter_result_443_SG.txt"
+ttl_hours = 24
+
+[[source]]
+name = "meishero-US"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/meishero/filtercfipforcmliu/main/ip_filter_result_443_US.txt"
+ttl_hours = 24
+
+[[source]]
+name = "senflare-ip"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/onlyno999/Senflare-Senflare-IP/main/IPlist.txt"
+ttl_hours = 12
+
+[[source]]
+name = "gshtwy-wetest-v4"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/gshtwy/CF-DNS-Clone/main/wetest-cloudflare-v4.txt"
+ttl_hours = 2
+
+[[source]]
+name = "love-ztm-best"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/love-ztm/cfip/main/best_ips.txt"
+ttl_hours = 2
+
+[[source]]
+name = "love-ztm-ubest"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/love-ztm/cfip/main/ubest_ips.txt"
+ttl_hours = 2
+
+[[source]]
+name = "svip-s-best"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/svip-s/cloudflare_ip/main/best_ips.txt"
+ttl_hours = 6
+
+[[source]]
+name = "cmliu-addresses"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/cmliu/WorkerVless2sub/main/addressesapi.txt"
+ttl_hours = 24
+
+[[source]]
+name = "cfedge-v6"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/lucas8864/cfedge-collector/main/data/ip/ipv6.txt"
+ipv6 = true
+ttl_hours = 12
+
+[[source]]
+name = "qjt-cfcdn-v6"
+since = 9
+category = "third"
+url = "https://raw.githubusercontent.com/qjt0409/CFcdn/main/ipv6.txt"
+ipv6 = true
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-random-region"
+since = 9
+category = "proxy"
+url = "https://bestcf.pages.dev/random-region/mix.txt"
+ttl_hours = 6
+
+[[source]]
+name = "qjt-proxy"
+since = 9
+category = "proxy"
+url = "https://raw.githubusercontent.com/qjt0409/CFcdn/main/proxy_ipv4.txt"
+ttl_hours = 6
+
+[[source]]
+name = "leilao-proxy-us"
+since = 9
+category = "proxy"
+url = "https://raw.githubusercontent.com/LeilaoMi/cf-proxyip-us/main/docs/all.txt"
+ttl_hours = 6
+
+[[source]]
+name = "xgonce-proxy"
+since = 9
+category = "proxy"
+url = "https://raw.githubusercontent.com/xgonce/Cloudflare_IP/main/result.csv"
+ttl_hours = 6
+
+[[source]]
+name = "cmliu-CF域名库"
+since = 9
+category = "domain"
+label = "CF域名库"
+url = "https://raw.githubusercontent.com/cmliu/CF-Pages-BestCF/main/cf_domains.txt"
+ttl_hours = 24
+
+[[source]]
+name = "bestcf-Domain-TOP"
+since = 9
+category = "domain"
+label = "高流量域名"
+url = "https://bestcf.pages.dev/domain/Domain-TOP.txt"
+ttl_hours = 24
+
+# ───────────── 新增来源（schema 10） ─────────────
+# 通过网页检索补充的活跃来源：覆盖优选 IP、IPv6、反代/中转 IP 与优选域名。
+
+[[source]]
+name = "mocl-v4"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/mocl1220/ip/main/ip.txt"
+ttl_hours = 2
+
+[[source]]
+name = "mocl-v6"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/mocl1220/ip/main/ipv6.txt"
+ipv6 = true
+ttl_hours = 2
+
+[[source]]
+name = "yuanxiawan-high"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/yuanxiawan/cfipv4db/main/high_score_ips.txt"
+ttl_hours = 2
+
+[[source]]
+name = "yuanxiawan-scan"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/yuanxiawan/ipscan-pages/main/output/ips.txt"
+ttl_hours = 2
+
+[[source]]
+name = "meishero-dianxin"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/meishero/cf-bestip/main/best_ip_dianxin.txt"
+ttl_hours = 2
+
+[[source]]
+name = "meishero-yidong"
+since = 10
+category = "proxy"
+url = "https://raw.githubusercontent.com/meishero/cf-bestip/main/best_ip_yidong.txt"
+ttl_hours = 2
+
+[[source]]
+name = "cf-screener"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/200111226011qw-debug/cf-ip-screener/main/result/clean-ips.txt"
+ttl_hours = 6
+
+[[source]]
+name = "luckyops-pool"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/luckyops/cf-pool/main/add.txt"
+ttl_hours = 24
+
+[[source]]
+name = "romaluo-cfip"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/Romaluo/cf-ip/main/IP.txt"
+ttl_hours = 12
+
+[[source]]
+name = "xianyuyimu-cfip"
+since = 10
+category = "third"
+url = "https://raw.githubusercontent.com/xianyuyimu/cfip/main/results/ip.txt"
+ttl_hours = 12
+
+[[source]]
+name = "cleanip"
+since = 10
+category = "third"
+url = "https://cleanip.io/api/cf-best-ip?format=txt"
+ttl_hours = 2
+
+[[source]]
+name = "cfhub-pools"
+since = 10
+category = "third"
+url = "https://cfhub.1molchuan.top/api/v1/pools"
+ttl_hours = 2
+
+[[source]]
+name = "v2rayssr-cfip"
+since = 10
+category = "third"
+url = "https://v2rayssr.com/cfip/"
+ttl_hours = 2
+
+[[source]]
+name = "mhimg-peace-v4"
+since = 10
+category = "third"
+url = "https://api3.mhimg.cn/api/Cf_best?server=1&type=v4"
+ttl_hours = 2
+
+[[source]]
+name = "mhimg-peace-v6"
+since = 10
+category = "third"
+url = "https://api3.mhimg.cn/api/Cf_best?server=1&type=v6"
+ipv6 = true
+ttl_hours = 2
+
+[[source]]
+name = "tiancheng5"
+since = 10
+category = "third"
+url = "https://api.soso.sryze.cc/AutoSubFBot.txt"
+ttl_hours = 2
+
+[[source]]
+name = "bestcf-lajiao"
+since = 10
+category = "third"
+url = "https://bestcf.pages.dev/lajiao/all.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bestcf-moistr"
+since = 10
+category = "third"
+url = "https://bestcf.pages.dev/moistr/all.txt"
+ttl_hours = 12
+
+[[source]]
+name = "bestcf-luoli"
+since = 10
+category = "third"
+url = "https://bestcf.pages.dev/luoli/all.txt"
+ttl_hours = 2
+
+[[source]]
+name = "wshdliu-us-residential"
+since = 10
+category = "proxy"
+url = "https://raw.githubusercontent.com/wshdliu/cf-us-residential-edgetunnel/main/output/add.txt"
+ttl_hours = 4
+
+[[source]]
+name = "burylove-asia"
+since = 10
+category = "proxy"
+url = "https://raw.githubusercontent.com/burylove-baby/cf-ips/main/asia.txt"
+ttl_hours = 6
+
+[[source]]
+name = "bigshark-cfip"
+since = 10
+category = "proxy"
+url = "https://raw.githubusercontent.com/bigshark1024/cfip/main/best_ips.txt"
+ttl_hours = 12
+
+[[source]]
+name = "bestcf-Domain-Asia"
+since = 10
+category = "domain"
+label = "亚洲域名"
+url = "https://bestcf.pages.dev/domain/Domain-Asia.txt"
+ttl_hours = 24
+
+[[source]]
+name = "cf-nodes-domains"
+since = 10
+category = "domain"
+label = "CF节点域名"
+url = "https://raw.githubusercontent.com/wukan1986/cf-nodes/main/best_domains.txt"
 ttl_hours = 24

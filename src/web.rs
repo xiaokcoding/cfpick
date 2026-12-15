@@ -1,9 +1,9 @@
 //! 本地网页界面：只是引擎的一层壳。
 use crate::config::{now, Config, DataDir, Source};
 use crate::engine::{self, Mode, RunOpts};
-use crate::model::{Event, Reporter, RunResult};
+use crate::model::{Event, Reporter, RunMode, RunResult};
 use crate::output::{format_csv, format_list, select};
-use crate::store::{list_networks, NetState};
+use crate::store::{list_networks, NetState, RunMeta};
 use anyhow::{Context, Result};
 use axum::extract::{Query, State};
 use axum::http::{header, StatusCode};
@@ -313,16 +313,86 @@ impl App {
     }
 }
 
-fn pick_result(app: &App, network: Option<&str>) -> (Option<RunResult>, Vec<Value>) {
+#[derive(serde::Serialize)]
+struct HistoryItem {
+    started: u64,
+    mode: RunMode,
+    stable: usize,
+    rows: usize,
+    secs: f64,
+    /// 完整结果是否还在（旧版本只存了走势概况）。
+    available: bool,
+}
+
+impl HistoryItem {
+    fn from_meta(m: &RunMeta, available: bool) -> Self {
+        Self {
+            started: m.started,
+            mode: m.mode,
+            stable: m.stable,
+            rows: m.rows,
+            secs: m.secs,
+            available,
+        }
+    }
+}
+
+/// 一个网络的全部已知运行：归档的完整结果 + 当前 last + 旧版本只留下的走势概况。
+fn history_items(s: &NetState) -> Vec<HistoryItem> {
+    let mut items: Vec<HistoryItem> = s
+        .history
+        .iter()
+        .map(|m| HistoryItem::from_meta(m, true))
+        .collect();
+    if let Some(l) = &s.last {
+        if !items.iter().any(|x| x.started == l.started) {
+            items.push(HistoryItem::from_meta(&RunMeta::from_result(l), true));
+        }
+    }
+    for p in &s.runs {
+        let covered = if p.started > 0 {
+            items.iter().any(|x| x.started == p.started)
+        } else {
+            items.iter().any(|x| x.started.abs_diff(p.t) <= 300)
+        };
+        if covered {
+            continue;
+        }
+        items.push(HistoryItem {
+            started: if p.started > 0 { p.started } else { p.t },
+            mode: p.mode,
+            stable: p.stable,
+            rows: 0,
+            secs: p.secs,
+            available: false,
+        });
+    }
+    items.sort_by_key(|x| std::cmp::Reverse(x.started));
+    items
+}
+
+fn pick_result(
+    app: &App,
+    network: Option<&str>,
+    run: Option<u64>,
+) -> Result<(Option<RunResult>, Vec<Value>)> {
     let nets = app.networks();
     let want = network
         .map(|s| s.to_string())
         .or_else(|| app.current.lock().unwrap().clone());
-    let res = want
+    let chosen = want
         .as_ref()
         .and_then(|w| nets.iter().find(|s| &s.network.id == w))
-        .or(nets.first())
-        .and_then(|s| s.last.clone());
+        .or_else(|| nets.first());
+    let res = if let Some(started) = run {
+        Some(
+            chosen
+                .and_then(|s| s.load_result(&app.dir, started))
+                .context("找不到这次历史结果")?,
+        )
+    } else {
+        chosen.and_then(|s| s.last.clone())
+    };
     let list = nets
         .iter()
         .map(|s| {
@@ -334,21 +404,23 @@ fn pick_result(app: &App, network: Option<&str>) -> (Option<RunResult>, Vec<Valu
                 "stable": s.last.as_ref().map(|l| l.rows.iter().filter(|r| r.stable).count()).unwrap_or(0),
                 "segs": s.segs.len(), "good": s.good.len(),
                 "runs": s.runs,
+                "history": history_items(s),
             })
         })
         .collect();
-    (res, list)
+    Ok((res, list))
 }
 
 #[derive(Deserialize, Default)]
 struct StateQ {
     network: Option<String>,
+    run: Option<u64>,
 }
 
 async fn state(State(app): State<App>, Query(q): Query<StateQ>) -> Api<Json<Value>> {
     let cfg = app.dir.load_config()?;
     let sources = app.dir.load_sources()?;
-    let (result, networks) = pick_result(&app, q.network.as_deref());
+    let (result, networks) = pick_result(&app, q.network.as_deref(), q.run)?;
     let list = result
         .as_ref()
         .map(|r| select(&r.rows, &cfg))
@@ -511,6 +583,8 @@ struct ExportQ {
     #[serde(default)]
     format: String,
     network: Option<String>,
+    /// 指定某次历史运行的开始时间；不传用最新一次。
+    run: Option<u64>,
     /// all=1 导出全部决赛行，否则只导出最终列表。
     #[serde(default)]
     all: u8,
@@ -518,7 +592,7 @@ struct ExportQ {
 
 async fn export(State(app): State<App>, Query(q): Query<ExportQ>) -> Api<Response> {
     let cfg = app.dir.load_config()?;
-    let (res, _) = pick_result(&app, q.network.as_deref());
+    let (res, _) = pick_result(&app, q.network.as_deref(), q.run)?;
     let res = res.context("还没有结果")?;
     let rows = if q.all == 1 {
         res.rows.clone()

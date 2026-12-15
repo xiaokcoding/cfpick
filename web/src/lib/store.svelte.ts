@@ -68,6 +68,7 @@ export class AppStore {
   fatal = $state('');
   page = $state<Page>('result');
   viewNet = $state<string | null>(null);
+  viewRun = $state<number | null>(null);
   alertError = $state('');
 
   running = $state(false);
@@ -223,12 +224,15 @@ export class AppStore {
     else this.dirty[key] = true;
   }
 
-  async load(network?: string | null) {
+  async load(network?: string | null, run?: number | null) {
     if (network !== undefined) this.viewNet = network;
+    if (run !== undefined) this.viewRun = run;
     const seq = ++this.loadSeq;
-    const st = await api<AppState>(
-      '/api/state' + (this.viewNet ? '?network=' + encodeURIComponent(this.viewNet) : ''),
-    );
+    const q = new URLSearchParams();
+    if (this.viewNet) q.set('network', this.viewNet);
+    if (this.viewRun != null) q.set('run', String(this.viewRun));
+    const qs = q.toString();
+    const st = await api<AppState>('/api/state' + (qs ? '?' + qs : ''));
     if (seq !== this.loadSeq) return;
     const prev = this.state?.result;
     const next = st.result;
@@ -447,6 +451,8 @@ export class AppStore {
     if (this.starting || this.running) return;
     this.starting = true;
     try {
+      this.viewNet = null;
+      this.viewRun = null;
       await this.saveConfig(true);
       if (this.running) return;
       this.resetProgress();
@@ -499,6 +505,7 @@ export class AppStore {
     } else if (e.type === 'finished') {
       this.setRunning(false);
       this.viewNet = null;
+      this.viewRun = null;
       this.progressTitle = e.ok ? '测试完成' : e.error === '已取消' ? '测试已取消' : '测试失败';
       try {
         await this.load();
@@ -875,13 +882,15 @@ export class AppStore {
   }
 
   /* ───── 历史记录 ───── */
-  async viewNetwork(id: string) {
+  async viewNetwork(id: string, run: number | null = null) {
     this.viewNet = id;
+    this.viewRun = run;
     try {
       await this.load();
       this.page = 'result';
       window.scrollTo(0, 0);
     } catch (e) {
+      this.viewRun = null;
       this.toast((e as Error).message);
     }
   }

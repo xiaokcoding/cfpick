@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_SOURCES: &str = include_str!("../assets/sources.default.toml");
-pub const SCHEMA: u32 = 8;
+pub const SCHEMA: u32 = 10;
 pub const FALLBACK_DOMAIN: &str = "speed.cloudflare.com";
 
 /// Cloudflare 默认代理的 HTTPS 和 HTTP 端口，首项用于初筛。
