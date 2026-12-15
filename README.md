@@ -75,3 +75,16 @@ cfpick update                           # 更新到最新版本
 | `listen` | 127.0.0.1:8787 | 网页界面监听地址 |
 
 指定名额仍受输出总条数和达标数量限制，反代 IP 还受地区、网段上限限制。名额冲突时按评分优先，剩余位置按评分补齐。其余参数见 `cfpick config`。
+
+## 开发
+
+网页界面源码在 `web/`，使用 Svelte 5 + TypeScript + Vite，构建产物固定为 `assets/index.html`、`assets/app.js`、`assets/style.css`，由 Rust 编译时内嵌进单个可执行文件。
+
+```bash
+npm --prefix web ci
+npm --prefix web run check   # 类型检查
+npm --prefix web run build   # 重新生成 assets/ 下的前端产物
+cargo build --release
+```
+
+开发界面时先运行 `cargo run -- serve --no-open`，再在另一个终端运行 `npm --prefix web run dev`；Vite 会把 `/api` 与 `/map.json` 代理到 `127.0.0.1:8787`。

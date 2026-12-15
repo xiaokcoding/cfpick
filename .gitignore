@@ -1,2 +1,3 @@
 target/
 /cfpick-data/
+web/node_modules/
