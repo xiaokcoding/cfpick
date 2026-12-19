@@ -1,16 +1,19 @@
 <script lang="ts">
+  import brandSvg from '../../../assets/cfpick.svg?raw';
   import { store } from '../lib/store.svelte';
   import Icon from './Icon.svelte';
+
+  const brandIconUrl = `data:image/svg+xml,${encodeURIComponent(brandSvg.replace(/\s+/g, ' ').trim())}`;
 
   let theme = $state<'light' | 'dark'>(
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   );
 
-  const items: { id: 'result' | 'sources' | 'settings' | 'history'; label: string }[] = [
-    { id: 'result', label: '优选测试' },
-    { id: 'sources', label: '来源管理' },
-    { id: 'settings', label: '参数设置' },
-    { id: 'history', label: '历史记录' },
+  const items: { id: 'result' | 'sources' | 'settings' | 'history'; label: string; icon: string }[] = [
+    { id: 'result', label: '优选测试', icon: 'pulse' },
+    { id: 'sources', label: '来源管理', icon: 'stack' },
+    { id: 'settings', label: '参数设置', icon: 'sliders' },
+    { id: 'history', label: '历史记录', icon: 'history' },
   ];
 
   function toggleTheme() {
@@ -24,31 +27,22 @@
 <header class="site-head">
   <div class="head-inner">
     <div class="brand">
-      <svg class="brand-mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="var(--accent)" />
-        <path
-          d="M6.5 16.5h4.2l2.3-5.6 3.6 10.4 2.4-5.8h6.5"
-          fill="none"
-          stroke="var(--accent-ink)"
-          stroke-width="2.4"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
+      <img class="brand-mark" src={brandIconUrl} width="30" height="30" alt="" aria-hidden="true" />
       <span class="brand-name">cfpick</span>
       {#if store.state?.version}
         <small class="brand-ver">v{store.state.version}</small>
       {/if}
     </div>
     <nav class="main-nav" aria-label="主导航">
-      {#each items as item, i}
+      {#each items as item}
         <button
           type="button"
           aria-pressed={store.page === item.id}
           aria-current={store.page === item.id ? 'page' : undefined}
           onclick={() => store.showPage(item.id)}
         >
-          <small>0{i + 1}</small>{item.label}
+          <Icon name={item.icon} size={15} />
+          <span>{item.label}</span>
         </button>
       {/each}
     </nav>

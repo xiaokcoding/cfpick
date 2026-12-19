@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ColoStat, MapData } from '../lib/types';
-  import { latencyColor, latencyScale } from '../lib/format';
+  import { latencyColor } from '../lib/format';
   import Icon from './Icon.svelte';
 
   interface Pin {
@@ -67,8 +67,6 @@
     }
     return map;
   });
-  const roomScale = $derived(latencyScale(rows.map((c) => c.best_ms)));
-  const regionScale = $derived(latencyScale([...regions.values()].map((r) => r.best)));
 
   const pins = $derived.by(() => {
     if (!locations) return [];
@@ -87,7 +85,7 @@
         x: ((lon + 180) / 360) * 100,
         y: ((86 - lat) / 146) * 100,
         d: 6 + ratio * 14,
-        color: latencyColor(roomScale, c.best_ms),
+        color: latencyColor(c.best_ms),
         place: [c.colo, p[2], c.cc].filter(Boolean).join(' · '),
         metrics: `可用 IP ${c.count.toLocaleString()} · 最低延迟 ${c.best_ms.toFixed(0)} ms`,
       });
@@ -107,7 +105,7 @@
 
   function landClass(cc: string): string {
     const r = regions.get(cc);
-    return r ? `c-${latencyColor(regionScale, r.best)}` : '';
+    return r ? `c-${latencyColor(r.best)}` : '';
   }
 
   function moveTo(scale: number, x: number, y: number) {
@@ -170,7 +168,7 @@
       y: e.clientY - box.top,
       place,
       metrics: `${r.rooms} 个机房 · 可用 IP ${r.ips.toLocaleString()} · 最低延迟 ${r.best.toFixed(0)} ms`,
-      color: latencyColor(regionScale, r.best),
+      color: latencyColor(r.best),
     };
   }
 

@@ -1,11 +1,9 @@
 <script lang="ts">
   import { store } from '../lib/store.svelte';
-  import { latencyColor, latencyScale } from '../lib/format';
+  import { latencyColor } from '../lib/format';
   import Icon from './Icon.svelte';
 
   const rows = $derived(store.coloRows());
-  const scale = $derived(latencyScale(rows.map((c) => c.best_ms)));
-  const maxCount = $derived(Math.max(1, ...(store.state?.result?.colos ?? []).map((c) => c.count)));
   const selected = $derived(store.state?.config.regions ?? []);
 
   function city(code: string): string {
@@ -53,14 +51,14 @@
             ><b>{c.colo}</b><small>{city(c.colo) || c.cc}</small></span
           >
           <span class="ranking-bar"
-            ><i style="width:{Math.round((c.count / maxCount) * 100)}%"></i></span
+            ><i style="width:{Math.round((c.count / store.maxColoCount) * 100)}%"></i></span
           >
-          <span class="ranking-ms c-{latencyColor(scale, c.best_ms)}">{c.best_ms.toFixed(0)} ms</span>
+          <span class="ranking-ms c-{latencyColor(c.best_ms)}">{c.best_ms.toFixed(0)} ms</span>
         </button>
       {/each}
     {:else}
       <p class="colo-empty">没有匹配的机房</p>
     {/if}
   </div>
-  <p class="card-note">点击机房或地图标记，指定下次测试的地区。</p>
+  <p class="card-note">点击机房或地图标记，指定下次测试的地区（支持滚轮浏览）。</p>
 </div>

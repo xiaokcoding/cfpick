@@ -38,6 +38,9 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 toml = "0.8"
 webpki-roots = "0.26"
 
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [profile.release]
 opt-level = 3
 lto = "thin"

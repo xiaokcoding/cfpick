@@ -141,21 +141,26 @@ export const GROUP_META: Record<string, { title: string; desc: string; icon: str
   repeat: { title: '重复运行', desc: '日常复测会复用最近 24 小时内的测速记录，并顺带重扫一部分官方段。', icon: 'refresh', fieldGroup: 'g-repeat' },
 };
 
-export function latencyScale(values: number[]): { color: string; from: number; to: number }[] {
-  if (!values.length) return [];
-  const min = Math.round(Math.min(...values));
-  const max = Math.round(Math.max(...values));
-  if (min === max) return [{ color: 'fast', from: min, to: max }];
-  const mid = min + Math.ceil((max - min) / 3);
-  const slow = min + Math.ceil(((max - min) * 2) / 3);
-  return [
-    { color: 'fast', from: min, to: mid - 1 },
-    { color: 'good', from: mid, to: slow - 1 },
-    { color: 'slow', from: slow, to: max - 1 },
-    { color: 'high', from: max, to: max },
-  ].filter(({ from, to }) => from <= to);
+export interface LatencyTier {
+  color: 't1' | 't2' | 't3' | 't4' | 't5' | 't6';
+  label: string;
 }
 
-export function latencyColor(scale: { color: string; from: number; to: number }[], ms: number): string {
-  return scale.find(({ to }) => Math.round(ms) <= to)?.color ?? 'fast';
+export const LATENCY_TIERS: readonly LatencyTier[] = [
+  { color: 't1', label: '≤50ms' },
+  { color: 't2', label: '51–100ms' },
+  { color: 't3', label: '101–200ms' },
+  { color: 't4', label: '201–250ms' },
+  { color: 't5', label: '251–350ms' },
+  { color: 't6', label: '>350ms' },
+];
+
+export function latencyColor(ms: number): LatencyTier['color'] {
+  const v = Math.round(ms);
+  if (v <= 50) return 't1';
+  if (v <= 100) return 't2';
+  if (v <= 200) return 't3';
+  if (v <= 250) return 't4';
+  if (v <= 350) return 't5';
+  return 't6';
 }

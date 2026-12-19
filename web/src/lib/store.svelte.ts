@@ -693,6 +693,14 @@ export class AppStore {
     }
   }
 
+  get maxColoCount(): number {
+    let max = 1;
+    for (const c of this.state?.result?.colos ?? []) {
+      if (c.count > max) max = c.count;
+    }
+    return max;
+  }
+
   coloRows(): ColoStat[] {
     const data = this.state?.result?.colos || [];
     const q = this.coloQuery.trim().toUpperCase();

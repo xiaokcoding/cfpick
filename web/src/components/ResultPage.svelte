@@ -6,6 +6,7 @@
   import ConfigCard from './ConfigCard.svelte';
   import FirstRun from './FirstRun.svelte';
   import Icon from './Icon.svelte';
+  import IpInfoCard from './IpInfoCard.svelte';
   import MapCard from './MapCard.svelte';
   import MapDialog from './MapDialog.svelte';
   import PickPanel from './PickPanel.svelte';
@@ -28,7 +29,7 @@
   }
 </script>
 
-<div class="result-page" class:has-result={!!result}>
+<div>
   <div class="masthead">
     <div class="masthead-main">
       <h1 class="serif">Cloudflare 网络优选</h1>
@@ -61,63 +62,62 @@
   <Alerts />
   <ResultBand />
 
-  <div class="result-cols">
-    <aside class="col-left">
-      <ConfigCard />
-    </aside>
+  <div class="control-row">
+    <ConfigCard />
+    <IpInfoCard />
+  </div>
 
-    <main class="col-main">
-      {#if store.progressVisible}
-        <ProgressPanel />
-      {/if}
+  <div class="col-main">
+    {#if store.progressVisible}
+      <ProgressPanel />
+    {/if}
 
-      {#if result}
-        <MapCard />
-        <section class="c-results" id="results-card">
-          <div class="results-head">
-            <div class="results-title">
-              <h2 class="serif">{store.tab === 'pick' ? '优选列表' : '全部结果'}</h2>
-              <span>{store.tab === 'pick' ? pickTitleMeta : `${allCount} 条 · 含未入选地址`}</span>
-            </div>
-            <nav class="c-tabs" aria-label="结果视图">
-              <button
-                type="button"
-                class="tab"
-                aria-pressed={store.tab === 'pick'}
-                onclick={() => (store.tab = 'pick')}
-              >
-                优选列表 <b>{pickedCount}</b>
-              </button>
-              <button
-                type="button"
-                class="tab"
-                aria-pressed={store.tab === 'all'}
-                onclick={() => (store.tab = 'all')}
-              >
-                全部结果 <b>{allCount}</b>
-              </button>
-            </nav>
-            {#if store.tab === 'pick'}
-              <PickTools />
-            {:else}
-              <AllTools />
-            {/if}
+    {#if result}
+      <MapCard />
+      <section class="c-card c-results" id="results-card">
+        <div class="results-head">
+          <div class="results-title">
+            <h2 class="serif">{store.tab === 'pick' ? '优选列表' : '全部结果'}</h2>
+            <span>{store.tab === 'pick' ? pickTitleMeta : `${allCount} 条 · 含未入选地址`}</span>
           </div>
+          <nav class="c-tabs" aria-label="结果视图">
+            <button
+              type="button"
+              class="tab"
+              aria-pressed={store.tab === 'pick'}
+              onclick={() => (store.tab = 'pick')}
+            >
+              优选列表 <b>{pickedCount}</b>
+            </button>
+            <button
+              type="button"
+              class="tab"
+              aria-pressed={store.tab === 'all'}
+              onclick={() => (store.tab = 'all')}
+            >
+              全部结果 <b>{allCount}</b>
+            </button>
+          </nav>
           {#if store.tab === 'pick'}
-            <PickPanel />
+            <PickTools />
           {:else}
-            <AllPanel />
+            <AllTools />
           {/if}
-        </section>
-      {:else if !store.running}
-        <FirstRun />
-      {:else}
-        <section class="c-card running-wait">
-          <Icon name="pulse" size={18} />
-          <p>正在收集候选并逐个验证，完成后结果会出现在这里。</p>
-        </section>
-      {/if}
-    </main>
+        </div>
+        {#if store.tab === 'pick'}
+          <PickPanel />
+        {:else}
+          <AllPanel />
+        {/if}
+      </section>
+    {:else if !store.running}
+      <FirstRun />
+    {:else}
+      <section class="c-card running-wait">
+        <Icon name="pulse" size={18} />
+        <p>正在收集候选并逐个验证，完成后结果会出现在这里。</p>
+      </section>
+    {/if}
   </div>
 
   <MapDialog />
